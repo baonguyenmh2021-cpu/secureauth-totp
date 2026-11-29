@@ -1,0 +1,5 @@
+# RFC 4226 HOTP Test Vectors — Execution Evidence (TV1)
+# Status: TODO — Chưa chạy kiểm thử chính thức (đây là file khung).
+# Sau khi cài đặt xong `backend/app/modules/totp/hotp.py` và `backend/tests/test_hotp.py`,
+# chạy: .\.venv\Scripts\python.exe -m pytest tests/test_hotp.py -v
+# và ghi lại kết quả thực tế (không chứa secret thật) tại đây.

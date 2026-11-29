@@ -1,0 +1,9 @@
+{
+  "rfc": "RFC 6238",
+  "section": "Appendix B",
+  "description": "Public TOTP test vectors (placeholder skeleton — populate with the 18 official RFC 6238 vectors for SHA1, SHA256, SHA512).",
+  "period": 30,
+  "t0": 0,
+  "digits": 8,
+  "vectors": []
+}
