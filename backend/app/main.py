@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.database.session import get_db
 from app.modules.auth.router import router as auth_router
+from app.modules.two_factor.router import router as two_factor_router
 
 
 app = FastAPI(
@@ -14,6 +15,7 @@ app = FastAPI(
     version=settings.APP_VERSION,
 )
 app.include_router(auth_router)
+app.include_router(two_factor_router)
 
 
 @app.get("/api/health", tags=["System"])

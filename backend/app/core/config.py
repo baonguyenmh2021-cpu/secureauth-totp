@@ -26,6 +26,9 @@ class Settings(BaseSettings):
     # Testing
     TEST_DB_NAME: str = "secureauth_test"
 
+    # TV4: persistent Fernet key, absent by default (fail closed on secret use).
+    TOTP_ENCRYPTION_KEY: SecretStr | None = None
+
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
