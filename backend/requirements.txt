@@ -12,6 +12,7 @@ alembic==1.20.1
 pydantic==2.14.4
 pydantic-settings==2.16.3
 python-dotenv==1.2.4
+email-validator==2.4.0
 
 # Authentication and Security
 pwdlib[argon2]==0.4.2
