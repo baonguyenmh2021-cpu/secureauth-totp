@@ -1,0 +1,362 @@
+"""TV2 OTP HTTP and PostgreSQL QA. Test-only security doubles, never runtime."""
+from datetime import datetime, timedelta, timezone
+from uuid import UUID
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import SecretStr
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.core.config import settings
+from app.database.session import get_db
+from app.modules.auth.router import router
+from app.modules.auth.schemas import CurrentUserResponse
+from app.modules.auth.service import AuthFailure, AuthService, TOTPAuthenticated
+from app.modules.auth.session_service import IssuedSession
+
+ORIGIN = "http://localhost:5173"
+HEADERS = {"Origin": ORIGIN, "X-CSRF-Guard": "1"}
+PAYLOAD = {"challenge_id": "a" * 43, "otp": "012345"}
+PATH = "/api/auth/verify-otp"
+
+
+def make_app(monkeypatch, database=None):
+    monkeypatch.setattr(settings, "APP_ENV", "development")
+    monkeypatch.delenv("AUTH_ALLOWED_ORIGINS", raising=False)
+    monkeypatch.setattr(settings, "TOTP_ENCRYPTION_KEY", None)
+    app = FastAPI()
+    app.include_router(router)
+    def provide_db():
+        yield database if database is not None else object()
+    app.dependency_overrides[get_db] = provide_db
+    return app
+
+
+@pytest.fixture
+def http(monkeypatch):
+    with TestClient(make_app(monkeypatch), base_url="http://localhost:8000",
+                    client=("127.0.0.1", 50000)) as client:
+        yield client
+
+
+def assert_error(r, status, code):
+    assert r.status_code == status
+    assert r.json()["code"] == code
+    assert str(UUID(r.headers["X-Request-ID"])) == r.json()["request_id"]
+    assert r.headers["Cache-Control"] == "no-store"
+    assert "set-cookie" not in r.headers
+
+
+@pytest.mark.parametrize("headers", [{}, {"Origin": ORIGIN},
+    {"Origin": "http://evil.example", "X-CSRF-Guard": "1"}])
+def test_otp_csrf_first(http, headers):
+    assert_error(http.post(PATH, content="invalid-json", headers=headers), 403, "CSRF_REJECTED")
+
+
+def test_otp_media_first(http):
+    assert_error(http.post(PATH, content="invalid-json", headers=HEADERS), 415, "UNSUPPORTED_MEDIA_TYPE")
+
+
+@pytest.mark.parametrize("body", [{"challenge_id": "short", "otp": "012345"},
+    {**PAYLOAD, "otp": 12345}, {**PAYLOAD, "otp": "１２３４５６"},
+    {**PAYLOAD, "secret-field": "sensitive-QA-value"}])
+def test_otp_validation(http, body):
+    r = http.post(PATH, json=body, headers=HEADERS)
+    assert_error(r, 422, "VALIDATION_ERROR")
+    assert "sensitive-QA-value" not in r.text and "secret-field" not in r.text
+
+
+@pytest.mark.parametrize("code,status", [("INVALID_OTP", 401), ("INVALID_CHALLENGE", 401),
+    ("ALREADY_AUTHENTICATED", 409), ("SERVICE_UNAVAILABLE", 503),
+    ("INTERNAL_SERVER_ERROR", 500), ("RATE_LIMITED", 429)])
+def test_otp_error_mapping(http, monkeypatch, code, status):
+    monkeypatch.setattr(AuthService, "verify_otp", lambda *a, **kw:
+                        AuthFailure(code, 60 if status == 429 else None))
+    r = http.post(PATH, json=PAYLOAD, headers=HEADERS)
+    assert_error(r, status, code)
+    if status == 429:
+        assert r.headers["Retry-After"] == "60" and r.json()["retry_after"] == 60
+
+
+@pytest.mark.parametrize("production", [False, True])
+def test_otp_cookie_only_on_success(http, monkeypatch, production):
+    if production:
+        monkeypatch.setattr(settings, "APP_ENV", "production")
+        monkeypatch.setenv("AUTH_ALLOWED_ORIGINS", "https://auth.example.com")
+    token = "b" * 43
+    result = TOTPAuthenticated(CurrentUserResponse(id="1", username="qa", email="qa@example.com",
+        role="user", two_factor_enabled=True, auth_level="TOTP"),
+        IssuedSession(token, datetime.now(timezone.utc) + timedelta(hours=8)))
+    def verify(self, request, context, **kwargs):
+        assert request.otp == "012345" and request.challenge_id == PAYLOAD["challenge_id"]
+        return result
+    monkeypatch.setattr(AuthService, "verify_otp", verify)
+    url = "https://auth.example.com" + PATH if production else PATH
+    r = http.post(url, json=PAYLOAD, headers={**HEADERS, "Origin": "https://auth.example.com" if production else ORIGIN})
+    assert r.status_code == 200 and r.json()["user"]["auth_level"] == "TOTP"
+    assert r.headers["Cache-Control"] == "no-store" and token not in r.text and token not in repr(result)
+    cookie = r.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=lax" in cookie and "path=/" in cookie and "domain=" not in cookie
+    assert ("; secure" in cookie) == production
+    assert cookie.startswith("__host-secureauth_session=" if production else "secureauth_session=")
+
+
+# DB_CASES_START: requires the original guarded PostgreSQL test fixture.
+from uuid import uuid4
+from sqlalchemy import select, func
+from app.core.security import digest_token, generate_secure_token
+from app.database.models import AuthChallenge, AuthSession, LoginAttempt, SecurityLog
+from app.modules.auth.challenge_service import ChallengeService, ChallengeExpired, database_now
+from app.modules.auth.schemas import VerifyOTPRequest, LoginRequest
+from app.modules.auth.service import PasswordGate, RequestContext, OTPRequired
+from app.modules.auth.session_service import SessionService
+from app.modules.two_factor.service import TwoFactorService
+from app.modules.two_factor.encryption import SecretEncryptionError
+from app.modules.totp import match_totp_step
+from tests.test_two_factor_setup import db, qa_connection, key, account, credential, PASSWORD, SetupSecurityDouble
+from tests.test_two_factor_verify import prepare_otp, wrong_otp
+
+
+class OtpSecurityDouble(SetupSecurityDouble):
+    """Real QA evidence writes, no actual limiter; scope only OTP here."""
+    def __init__(self, *, blocked=False, fail_event=None):
+        super().__init__()
+        self.otp_blocked = blocked
+        self.fail_event = fail_event
+        self.gate_users = []
+
+    def check_otp(self, db, *, user_id, context, scope):
+        assert scope == "OTP"
+        self.gate_users.append(user_id)
+        return PasswordGate(False, 60) if self.otp_blocked else PasswordGate(True)
+
+    def record_otp(self, db, *, user_id, context, scope, outcome):
+        assert scope == "OTP"
+        db.add(LoginAttempt(user_id=user_id, attempt_type=scope, outcome=outcome,
+                            ip_address=context.ip_address, request_id=context.request_id))
+        db.flush()
+
+    def record_event(self, db, *, user_id, context, event_type, outcome, reason=None):
+        super().record_event(db, user_id=user_id, context=context, event_type=event_type,
+                             outcome=outcome, reason=reason)
+        if self.fail_event == event_type:
+            raise SQLAlchemyError("QA forced audit failure")
+
+
+def ctx():
+    return RequestContext(uuid4(), "127.0.0.1")
+
+
+def case(db, key, monkeypatch):
+    uid, _, secret = account(db, key, "ENABLED")
+    # Exercise TV2 password login for the OTP Challenge, not a fabricated token.
+    from app.database.models import User
+    name = db.get(User, uid).username
+    db.commit()
+    login = AuthService(db, OtpSecurityDouble()).login(LoginRequest(username=name, password=PASSWORD), ctx())
+    assert isinstance(login, OTPRequired)
+    otp, step, now = prepare_otp(db, uid, secret, monkeypatch)
+    db.commit()
+    return uid, login.challenge, secret, otp, step, now
+
+
+def run(db, key, challenge, otp, security, context, token=None):
+    return AuthService(db, security).verify_otp(VerifyOTPRequest(challenge_id=challenge, otp=otp),
+        context, encryption_key=key, current_session_token=token)
+
+
+def attempt(db, context):
+    return db.scalar(select(LoginAttempt).where(LoginAttempt.request_id == context.request_id))
+
+
+def events(db, context):
+    return {r.event_type: r.reason for r in db.scalars(select(SecurityLog).where(SecurityLog.request_id == context.request_id))}
+
+
+def count_sessions(db, issued):
+    return db.scalar(select(func.count()).select_from(AuthSession).where(AuthSession.auth_challenge_id == issued.challenge_id))
+
+
+def assert_no_success(db, uid, issued, prior=0):
+    assert credential(db, uid).last_used_time_step == prior
+    assert db.get(AuthChallenge, issued.challenge_id).consumed_at is None
+    assert count_sessions(db, issued) == 0
+
+
+def test_real_otp_transaction(db, key, monkeypatch):
+    uid, issued, _, otp, step, _ = case(db, key, monkeypatch)
+    context = ctx()
+    result = run(db, key, issued.token, otp, OtpSecurityDouble(), context)
+    assert isinstance(result, TOTPAuthenticated)
+    assert result.user.auth_level == "TOTP" and result.user.id == str(uid)
+    assert credential(db, uid).last_used_time_step == step
+    c = db.get(AuthChallenge, issued.challenge_id)
+    row = db.get(AuthSession, digest_token(result.session.token))
+    assert c.created_at <= c.consumed_at < c.expires_at
+    assert row.auth_challenge_id == c.id and row.user_id == uid
+    assert row.expires_at - row.created_at == timedelta(hours=8)
+    assert count_sessions(db, issued) == 1 and attempt(db, context).outcome == "SUCCESS"
+    assert events(db, context) == {"OTP_SUCCESS": None, "LOGIN_SUCCESS": None}
+    assert SessionService(db).resolve(result.session.token).auth_level == "TOTP"
+    db.commit()
+    again = ctx()
+    assert run(db, key, issued.token, otp, OtpSecurityDouble(), again) == AuthFailure("INVALID_CHALLENGE")
+    assert count_sessions(db, issued) == 1 and attempt(db, again).outcome == "FAILED"
+
+
+@pytest.mark.parametrize("mode", ["wrong", "replay", "blocked", "expired", "revoked", "unknown"])
+def test_otp_business_failure_commits_audit(db, key, monkeypatch, mode):
+    uid, issued, secret, otp, step, now = case(db, key, monkeypatch)
+    token, prior = issued.token, 0
+    if mode == "wrong": otp = wrong_otp(secret, now)
+    elif mode == "replay":
+        credential(db, uid).last_used_time_step = prior = step
+    elif mode == "expired":
+        challenge = db.get(AuthChallenge, issued.challenge_id)
+        challenge.created_at = now - timedelta(minutes=3)
+        challenge.expires_at = now - timedelta(minutes=1)
+    elif mode == "revoked": db.get(AuthChallenge, issued.challenge_id).revoked_at = now
+    elif mode == "unknown": token = generate_secure_token()
+    db.commit()
+    context, sec = ctx(), OtpSecurityDouble(blocked=mode == "blocked")
+    result = run(db, key, token, otp, sec, context)
+    code = {"wrong":"INVALID_OTP", "replay":"INVALID_OTP", "blocked":"RATE_LIMITED"}.get(mode,"INVALID_CHALLENGE")
+    assert result == AuthFailure(code, 60 if mode == "blocked" else None)
+    assert sec.gate_users == [None if mode == "unknown" else uid]
+    assert_no_success(db, uid, issued, prior)
+    assert attempt(db, context).outcome == ("BLOCKED" if mode == "blocked" else "FAILED")
+    assert events(db, context) == {"OTP_BLOCKED" if mode == "blocked" else "OTP_FAILED": "OTP_REPLAY" if mode == "replay" else code}
+
+
+@pytest.mark.parametrize("mode", ["no_adapter", "old_adapter", "missing_key", "wrong_key", "bad_gate", "audit_otp", "audit_login"])
+def test_otp_system_failure_rollback(db, key, monkeypatch, mode):
+    uid, issued, _, otp, _, _ = case(db, key, monkeypatch)
+    context = ctx()
+    sec = OtpSecurityDouble(fail_event={"audit_otp":"OTP_SUCCESS", "audit_login":"LOGIN_SUCCESS"}.get(mode))
+    if mode == "no_adapter": sec = None
+    elif mode == "old_adapter": sec = SetupSecurityDouble()
+    elif mode == "missing_key": key = None
+    elif mode == "wrong_key":
+        from cryptography.fernet import Fernet
+        key = Fernet.generate_key()
+    elif mode == "bad_gate": monkeypatch.setattr(sec, "check_otp", lambda *a, **kw: True)
+    assert run(db, key, issued.token, otp, sec, context) == AuthFailure("INTERNAL_SERVER_ERROR" if mode == "bad_gate" else "SERVICE_UNAVAILABLE")
+    assert_no_success(db, uid, issued)
+    assert attempt(db, context) is None and events(db, context) == {}
+
+
+def test_late_expiry_undoes_tv4_step(db, key, monkeypatch):
+    uid, issued, _, otp, _, _ = case(db, key, monkeypatch)
+    def expired(db, challenge):
+        # Check TV4 already staged a step, then simulate late expiry at consume.
+        assert credential(db, uid).last_used_time_step > 0
+        raise ChallengeExpired("QA late expiry")
+    monkeypatch.setattr("app.modules.auth.service.consume_verified_challenge", expired)
+    context = ctx()
+    assert run(db, key, issued.token, otp, OtpSecurityDouble(), context) == AuthFailure("INVALID_CHALLENGE")
+    assert_no_success(db, uid, issued)
+    assert attempt(db, context).outcome == "FAILED"
+
+
+def test_real_http_otp_me_and_logout(db, key, monkeypatch):
+    uid, issued, _, otp, _, _ = case(db, key, monkeypatch)
+    app = make_app(monkeypatch, db)
+    monkeypatch.setattr(settings, "TOTP_ENCRYPTION_KEY", SecretStr(key.decode()))
+    app.state.auth_security = OtpSecurityDouble()
+    with TestClient(app, base_url="http://localhost:8000", client=("127.0.0.1", 50000)) as client:
+        r = client.post(PATH, json={"challenge_id":issued.token,"otp":otp}, headers=HEADERS)
+        assert r.status_code == 200 and r.json()["user"]["auth_level"] == "TOTP"
+        token = client.cookies["secureauth_session"]
+        assert token not in r.text
+        me = client.get("/api/auth/me")
+        assert me.status_code == 200 and me.json()["id"] == str(uid) and me.json()["auth_level"] == "TOTP"
+        assert client.post("/api/auth/logout", json={}, headers=HEADERS).status_code == 204
+        assert client.get("/api/auth/me").status_code == 401
+    assert db.get(AuthSession, digest_token(token)).revoked_at is not None
+
+
+def test_existing_session_conflict(db, key, monkeypatch):
+    uid, issued, _, otp, _, _ = case(db, key, monkeypatch)
+    _, token, _ = account(db, key, None)
+    context = ctx()
+    sec = OtpSecurityDouble()
+    assert run(db, key, issued.token, otp, sec, context, token) == AuthFailure("ALREADY_AUTHENTICATED")
+    assert not sec.gate_users
+    assert_no_success(db, uid, issued)
+    assert attempt(db, context) is None
+
+
+def test_unknown_challenge_ip_gate_blocks(db, key):
+    context, sec = ctx(), OtpSecurityDouble(blocked=True)
+    assert run(db, key, generate_secure_token(), "012345", sec, context) == AuthFailure("RATE_LIMITED", 60)
+    assert sec.gate_users == [None]
+    row = attempt(db, context)
+    assert row.user_id is None and row.outcome == "BLOCKED"
+
+
+from tests.integration.test_concurrency import qa, set_path, make_user  # noqa: F401
+
+
+def test_concurrent_same_challenge_only_one_session(qa, key, monkeypatch):
+    """Two independent PostgreSQL transactions; actual TV2 + TV4, QA adapter only."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+    from sqlalchemy import text
+    from sqlalchemy.orm import Session
+    from app.modules.two_factor.secret_manager import generate_secret, decode_secret
+    from app.modules.two_factor.encryption import encrypt_secret
+    from app.modules.totp import calculate_time_step, generate_hotp
+    engine, schema = qa
+    secret = generate_secret()
+    with engine.begin() as conn:
+        set_path(conn, schema)
+        uid = make_user(conn)
+        conn.execute(text("""INSERT INTO totp_credentials
+            (user_id,status,encrypted_secret,last_used_time_step,verified_at)
+            VALUES (:u,'ENABLED',:secret,0,clock_timestamp())"""),
+            {"u": uid, "secret": encrypt_secret(secret, key)})
+    # Use only the isolated QA schema. The session starts a fresh transaction
+    # after setting connection-local search_path; never access app/public data.
+    assert schema.startswith("qa_con_") and len(schema) == 39
+    assert all(c in "0123456789abcdef" for c in schema[7:])
+
+    def configure(conn):
+        conn.exec_driver_sql(f'SET search_path TO "{schema}", pg_catalog')
+        conn.exec_driver_sql("SET lock_timeout TO '8s'")
+        conn.exec_driver_sql("SET statement_timeout TO '12s'")
+        conn.commit()
+
+    with engine.connect() as conn:
+        configure(conn)
+        with Session(bind=conn, autoflush=False, expire_on_commit=False) as db:
+            with db.begin():
+                issued = ChallengeService(db).issue(uid)
+                now = database_now(db)
+    monkeypatch.setattr("app.modules.two_factor.service.database_now", lambda _: now)
+    raw = decode_secret(secret)
+    base = calculate_time_step(now.timestamp())
+    step, otp = next((n, generate_hotp(raw, n)) for n in (base, base-1, base+1)
+                     if match_totp_step(raw, generate_hotp(raw, n), now.timestamp(), window=1) == n)
+    barrier = Barrier(2, timeout=8)
+
+    def worker():
+        with engine.connect() as conn:
+            configure(conn)
+            with Session(bind=conn, autoflush=False, expire_on_commit=False) as db:
+                barrier.wait()
+                return run(db, key, issued.token, otp, OtpSecurityDouble(), ctx())
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a, b = pool.submit(worker), pool.submit(worker)
+        results = [a.result(timeout=25), b.result(timeout=25)]
+    assert sum(isinstance(r, TOTPAuthenticated) for r in results) == 1
+    assert sum(r == AuthFailure("INVALID_CHALLENGE") for r in results) == 1
+    with engine.begin() as conn:
+        set_path(conn, schema)
+        assert conn.scalar(text("SELECT count(*) FROM sessions WHERE auth_challenge_id=:id"),
+                           {"id": issued.challenge_id}) == 1
+        assert conn.scalar(text("SELECT last_used_time_step FROM totp_credentials WHERE user_id=:uid"),
+                           {"uid": uid}) == step
+        assert conn.scalar(text("SELECT consumed_at FROM auth_challenges WHERE id=:id"),
+                           {"id": issued.challenge_id}) is not None
