@@ -1,0 +1,105 @@
+{
+  "rfc": "RFC 6238",
+  "section": "Appendix A (seeds), Appendix B (expected outputs)",
+  "source": "https://www.rfc-editor.org/rfc/rfc6238.html#appendix-B",
+  "period": 30,
+  "t0": 0,
+  "digits": 8,
+  "secrets_ascii": {
+    "sha1": "12345678901234567890",
+    "sha256": "12345678901234567890123456789012",
+    "sha512": "1234567890123456789012345678901234567890123456789012345678901234"
+  },
+  "vectors": [
+    {
+      "timestamp": 59,
+      "algorithm": "sha1",
+      "otp": "94287082"
+    },
+    {
+      "timestamp": 59,
+      "algorithm": "sha256",
+      "otp": "46119246"
+    },
+    {
+      "timestamp": 59,
+      "algorithm": "sha512",
+      "otp": "90693936"
+    },
+    {
+      "timestamp": 1111111109,
+      "algorithm": "sha1",
+      "otp": "07081804"
+    },
+    {
+      "timestamp": 1111111109,
+      "algorithm": "sha256",
+      "otp": "68084774"
+    },
+    {
+      "timestamp": 1111111109,
+      "algorithm": "sha512",
+      "otp": "25091201"
+    },
+    {
+      "timestamp": 1111111111,
+      "algorithm": "sha1",
+      "otp": "14050471"
+    },
+    {
+      "timestamp": 1111111111,
+      "algorithm": "sha256",
+      "otp": "67062674"
+    },
+    {
+      "timestamp": 1111111111,
+      "algorithm": "sha512",
+      "otp": "99943326"
+    },
+    {
+      "timestamp": 1234567890,
+      "algorithm": "sha1",
+      "otp": "89005924"
+    },
+    {
+      "timestamp": 1234567890,
+      "algorithm": "sha256",
+      "otp": "91819424"
+    },
+    {
+      "timestamp": 1234567890,
+      "algorithm": "sha512",
+      "otp": "93441116"
+    },
+    {
+      "timestamp": 2000000000,
+      "algorithm": "sha1",
+      "otp": "69279037"
+    },
+    {
+      "timestamp": 2000000000,
+      "algorithm": "sha256",
+      "otp": "90698825"
+    },
+    {
+      "timestamp": 2000000000,
+      "algorithm": "sha512",
+      "otp": "38618901"
+    },
+    {
+      "timestamp": 20000000000,
+      "algorithm": "sha1",
+      "otp": "65353130"
+    },
+    {
+      "timestamp": 20000000000,
+      "algorithm": "sha256",
+      "otp": "77737706"
+    },
+    {
+      "timestamp": 20000000000,
+      "algorithm": "sha512",
+      "otp": "47863826"
+    }
+  ]
+}
