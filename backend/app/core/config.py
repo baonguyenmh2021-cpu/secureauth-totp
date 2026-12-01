@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     DB_PORT: int = 5432
     DB_USER: str
     DB_PASSWORD: SecretStr
-    DB_NAME: str = "secureauth_dev"
+    DB_NAME: str = "secureauth_app"
 
     # Testing
     TEST_DB_NAME: str = "secureauth_test"
