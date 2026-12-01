@@ -108,3 +108,25 @@ class CredentialRepository:
         self._db.execute(update(AuthSession).where(
             AuthSession.user_id == user_id, AuthSession.revoked_at.is_(None),
         ).values(revoked_at=now))
+
+    def consume_login_step(self, *, user_id: int, credential_id: int, step: int) -> bool:
+        """Atomic monotonic update; caller holds User/Credential locks.
+
+        Recheck identity, state and stored step in SQL. Do not commit here.
+        False means the conditional UPDATE changed no eligible row.
+        """
+        from sqlalchemy import update
+        from app.modules.two_factor.replay_protection import validate_step
+
+        if not self._db.in_transaction():
+            raise RuntimeError("replay update requires caller transaction")
+        validate_step(step)
+        updated = self._db.scalar(update(TotpCredential).where(
+            TotpCredential.id == credential_id,
+            TotpCredential.user_id == user_id,
+            TotpCredential.status == "ENABLED",
+            TotpCredential.last_used_time_step.is_not(None),
+            TotpCredential.last_used_time_step < step,
+        ).values(last_used_time_step=step).returning(TotpCredential.id)
+          .execution_options(synchronize_session="fetch"))
+        return updated is not None

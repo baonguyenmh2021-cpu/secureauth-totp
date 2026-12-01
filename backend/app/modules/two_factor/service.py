@@ -15,13 +15,16 @@ from sqlalchemy.orm import Session
 
 from app.core.security import verify_password
 from app.database.models import AuthSession
-from app.modules.auth.challenge_service import database_now, token_digest_or_none
+from app.modules.auth.challenge_service import (
+    AuthStateError, ChallengeService, database_now, token_digest_or_none,
+)
 from app.modules.auth.service import AuthSecurityPort, PasswordGate, RequestContext
 from app.modules.auth.session_service import SessionService
 from app.modules.qrcode.qr_generator import generate_qr_data_url
 from app.modules.qrcode.uri_builder import build_otpauth_uri
 from app.modules.two_factor.encryption import SecretEncryptionError, encrypt_secret, decrypt_secret
 from app.modules.two_factor.repository import CredentialRepository
+from app.modules.two_factor.replay_protection import LoginOtpResult, is_new_step
 from app.modules.two_factor.schemas import (
     SetupRequest, SetupResponse, EnableRequest, DisableRequest, CancelSetupRequest,
     StatusResponse, LifecycleResponse,
@@ -471,3 +474,68 @@ class TwoFactorService:
         state = "ENABLED" if enabling else "DISABLED"
         return LifecycleSucceeded(LifecycleResponse(status=state, enabled=enabling,
                             reauthentication_required=True))
+
+    def verify_login_otp(self, *, user_id: int, challenge_token: str,
+                         otp: str) -> LoginOtpResult:
+        """Internal TV2 integration primitive, never a standalone endpoint.
+
+        Preconditions: trusted TV2 has started a transaction, acquired TV5 OTP
+        limiter locks and passed the gate. TV2 must wrap this call AND challenge
+        consumption, session creation and success audit in its success savepoint.
+        A VERIFIED result is provisional until that outer transaction commits.
+        No commit, session issuance, challenge consumption or audit here.
+        System/decryption/DB errors propagate; never count them as wrong OTP.
+        """
+        db = self._db
+        if not db.in_transaction():
+            raise RuntimeError("login verification requires caller transaction")
+        if self._key is None:
+            raise SecretEncryptionError("missing TOTP encryption configuration")
+        if type(user_id) is not int or user_id <= 0:
+            raise ValueError("invalid internal user ID")
+        if token_digest_or_none(challenge_token) is None:
+            return LoginOtpResult("INVALID_CHALLENGE")
+        user, row = self._credentials.lock_for_user(user_id)
+        if user is None or row is None or row.status != "ENABLED":
+            return LoginOtpResult("INVALID_CHALLENGE")
+        challenge = ChallengeService(db).lock_active(challenge_token, user_id=user_id)
+        if challenge is None:
+            return LoginOtpResult("INVALID_CHALLENGE")
+        if (row.algorithm, row.digits, row.period) != ("SHA1", 6, 30):
+            raise AuthStateError("invalid stored TOTP profile")
+        if row.last_used_time_step is None:
+            raise AuthStateError("missing replay state")
+        raw = decode_secret(decrypt_secret(row.encrypted_secret, self._key))
+
+        def active_at(now):
+            return (challenge.consumed_at is None and challenge.revoked_at is None
+                    and challenge.created_at <= now < challenge.expires_at)
+
+        now = database_now(db)
+        if not active_at(now):
+            return LoginOtpResult("INVALID_CHALLENGE")
+        step = match_totp_step(raw, otp, timestamp=now.timestamp(), window=1)
+        if not active_at(database_now(db)):
+            return LoginOtpResult("INVALID_CHALLENGE")
+        # TV1's current public interface collapses no-match and ambiguity.
+        # Both are rejected. Distinct AMBIGUOUS remains a cross-owner gate.
+        if step is None:
+            return LoginOtpResult("INVALID_OTP")
+        if not is_new_step(step, row.last_used_time_step):
+            return LoginOtpResult("REPLAY")
+        try:
+            with db.begin_nested():
+                if not self._credentials.consume_login_step(
+                    user_id=user_id, credential_id=row.id, step=step,
+                ):
+                    raise AuthStateError("locked replay state changed unexpectedly")
+                db.flush()
+                if not active_at(database_now(db)):
+                    raise _LoginChallengeExpired
+        except _LoginChallengeExpired:
+            return LoginOtpResult("INVALID_CHALLENGE")
+        return LoginOtpResult("VERIFIED", step)
+
+
+class _LoginChallengeExpired(RuntimeError):
+    """Undo the staged replay step when challenge expiry is detected."""
