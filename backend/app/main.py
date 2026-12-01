@@ -1,4 +1,3 @@
-
 from fastapi import Depends, FastAPI, HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -6,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.database.session import get_db
+from app.modules.auth.router import router as auth_router
 
 
 app = FastAPI(
@@ -13,6 +13,7 @@ app = FastAPI(
     description="Two-Factor Authentication System using TOTP",
     version=settings.APP_VERSION,
 )
+app.include_router(auth_router)
 
 
 @app.get("/api/health", tags=["System"])
