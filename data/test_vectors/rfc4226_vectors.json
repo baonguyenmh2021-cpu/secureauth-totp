@@ -1,0 +1,8 @@
+{
+  "rfc": "RFC 4226",
+  "section": "Appendix D",
+  "description": "Public HOTP test vectors (placeholder skeleton — populate with the 10 official RFC 4226 vectors).",
+  "algorithm": "sha1",
+  "digits": 6,
+  "vectors": []
+}

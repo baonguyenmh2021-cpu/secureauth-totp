@@ -1,0 +1,5 @@
+# RFC 6238 TOTP Test Vectors — Execution Evidence (TV1)
+# Status: TODO — Chưa chạy kiểm thử chính thức (đây là file khung).
+# Sau khi cài đặt xong `backend/app/modules/totp/totp.py` và `backend/tests/test_totp.py`,
+# chạy: .\.venv\Scripts\python.exe -m pytest tests/test_totp.py tests/test_totp_verify.py -v
+# và ghi lại kết quả thực tế (không chứa secret thật) tại đây.
