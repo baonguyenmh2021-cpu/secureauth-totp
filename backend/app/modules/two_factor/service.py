@@ -1,13 +1,13 @@
-"""TV4 Sprint 04: pending enrollment orchestration, not an HTTP endpoint.
+"""TV4 Sprint 04–05: credential lifecycle orchestration, not HTTP endpoints.
 
-Requires TV5's real AuthSecurityPort before runtime wiring. Uses the shared
-PASSWORD limiter for password re-auth (BR-AUTH-169). Enrollment OTP scope is
-separate and is not implemented here. Never default-allow a missing adapter.
+Requires TV5's real security adapter before runtime wiring. The shared PASSWORD
+limiter covers password re-auth; ENROLLMENT and OTP scopes are separate.
+Never default-allow a missing adapter.
 """
 from dataclasses import dataclass, field
 from datetime import timedelta
 from math import ceil
-from typing import Literal
+from typing import Literal, Protocol
 
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
@@ -20,10 +20,14 @@ from app.modules.auth.service import AuthSecurityPort, PasswordGate, RequestCont
 from app.modules.auth.session_service import SessionService
 from app.modules.qrcode.qr_generator import generate_qr_data_url
 from app.modules.qrcode.uri_builder import build_otpauth_uri
-from app.modules.two_factor.encryption import SecretEncryptionError, encrypt_secret
+from app.modules.two_factor.encryption import SecretEncryptionError, encrypt_secret, decrypt_secret
 from app.modules.two_factor.repository import CredentialRepository
-from app.modules.two_factor.schemas import SetupRequest, SetupResponse
-from app.modules.two_factor.secret_manager import generate_secret
+from app.modules.two_factor.schemas import (
+    SetupRequest, SetupResponse, EnableRequest, DisableRequest, CancelSetupRequest,
+    StatusResponse, LifecycleResponse,
+)
+from app.modules.two_factor.secret_manager import generate_secret, decode_secret
+from app.modules.totp import match_totp_step
 
 ENROLLMENT_TTL = timedelta(seconds=300)  # D09 baseline, owner confirmation pending
 
@@ -50,6 +54,58 @@ SetupResult = SetupSucceeded | SetupFailure
 
 class _ExpiredDuringSetup(RuntimeError):
     """Roll back the entire operation if expiry is detected after mutation."""
+
+
+# Proposed cross-owner contract. TV5 must lock the union of PASSWORD and
+# the selected OTP scope keys in one globally ordered acquisition. No runtime
+# implementation is supplied here. Test doubles do not demonstrate real limiting.
+OtpScope = Literal["ENROLLMENT", "OTP"]
+AttemptOutcome = Literal["SUCCESS", "FAILED", "BLOCKED"]
+
+
+@dataclass(frozen=True, slots=True)
+class ReauthGates:
+    password: PasswordGate
+    otp: PasswordGate
+
+    def __post_init__(self):
+        if not isinstance(self.password, PasswordGate) or not isinstance(self.otp, PasswordGate):
+            raise ValueError("invalid re-auth gates")
+
+
+class LifecycleSecurityPort(AuthSecurityPort, Protocol):
+    def check_reauth(self, db: Session, *, username: str, user_id: int,
+                     context: RequestContext, scope: OtpScope) -> ReauthGates: ...
+
+    def record_otp(self, db: Session, *, user_id: int, context: RequestContext,
+                   scope: OtpScope, outcome: AttemptOutcome) -> None: ...
+
+
+LifecycleErrorCode = Literal[
+    "UNAUTHENTICATED", "INVALID_CREDENTIALS", "RATE_LIMITED", "INVALID_OTP", "OTP_REPLAY",
+    "SETUP_NOT_PENDING", "SETUP_EXPIRED", "TWO_FACTOR_ALREADY_ENABLED",
+    "TWO_FACTOR_NOT_ENABLED", "SERVICE_UNAVAILABLE", "INTERNAL_SERVER_ERROR",
+]
+
+
+@dataclass(frozen=True, slots=True)
+class LifecycleFailure:
+    code: LifecycleErrorCode
+    retry_after: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class LifecycleSucceeded:
+    response: LifecycleResponse
+
+
+LifecycleResult = LifecycleSucceeded | LifecycleFailure
+StatusResult = StatusResponse | LifecycleFailure
+
+
+class _LateLifecycleExpiry(RuntimeError):
+    def __init__(self, code: LifecycleErrorCode):
+        self.code = code
 
 
 class TwoFactorService:
@@ -162,3 +218,256 @@ class TwoFactorService:
             raise _ExpiredDuringSetup
         remaining = min(300, ceil((expiry - finished).total_seconds()))
         return SetupSucceeded(SetupResponse(qr_code=qr, expires_in=remaining))
+
+    def _locked_context(self, initial, session_token, digest, *, revoke_all=False):
+        """After any limiter locks, acquire User -> Credential -> Challenge -> Session.
+
+        Re-read authorization under locks. Never trust caller-supplied user IDs.
+        All cooperating writers must use the same parent User lock convention.
+        """
+        user, row = self._credentials.lock_for_user(initial.user_id)
+        if user is None or user.username != initial.username:
+            return None
+        if revoke_all:
+            self._credentials.lock_open_challenges(user.id)
+            self._credentials.lock_sessions(user.id)
+        locked = self._db.scalar(select(AuthSession).where(
+            AuthSession.token_digest == digest, AuthSession.user_id == user.id,
+        ).with_for_update().execution_options(populate_existing=True))
+        current = SessionService(self._db).resolve(session_token) if locked is not None else None
+        if current is None or current.user_id != user.id:
+            return None
+        if row is not None and row.status not in {"DISABLED", "PENDING", "ENABLED"}:
+            raise RuntimeError("invalid credential status")
+        enabled = row is not None and row.status == "ENABLED"
+        if (current.auth_level == "TOTP") != enabled:
+            return None
+        return user, row, current
+
+    @staticmethod
+    def _effective_status(row, now):
+        if row is None or row.status == "DISABLED":
+            return "DISABLED"
+        if row.status == "PENDING":
+            if row.pending_expires_at is None:
+                raise RuntimeError("invalid pending expiry")
+            return "PENDING" if now < row.pending_expires_at else "DISABLED"
+        if row.status == "ENABLED":
+            return "ENABLED"
+        raise RuntimeError("invalid credential status")
+
+    def status(self, *, session_token: str | None) -> StatusResult:
+        """Read-only effective status. Expired pending is logically disabled.
+
+        No cleanup mutation on GET, no key or TV5 required for a pure read.
+        """
+        db = self._db
+        if db.in_transaction():
+            return LifecycleFailure("SERVICE_UNAVAILABLE")
+        digest = token_digest_or_none(session_token)
+        if digest is None:
+            return LifecycleFailure("UNAUTHENTICATED")
+        try:
+            with db.begin():
+                initial = SessionService(db).resolve(session_token)
+                if initial is None:
+                    return LifecycleFailure("UNAUTHENTICATED")
+                locked = self._locked_context(initial, session_token, digest)
+                if locked is None:
+                    return LifecycleFailure("UNAUTHENTICATED")
+                _, row, current = locked
+                now = database_now(db)
+                if now >= current.expires_at:
+                    return LifecycleFailure("UNAUTHENTICATED")
+                state = self._effective_status(row, now)
+                return StatusResponse(status=state, enabled=state == "ENABLED")
+        except SQLAlchemyError:
+            return LifecycleFailure("SERVICE_UNAVAILABLE")
+        except Exception:
+            return LifecycleFailure("INTERNAL_SERVER_ERROR")
+
+    def cancel_setup(self, request: CancelSetupRequest, context: RequestContext, *,
+                     session_token: str | None) -> LifecycleResult:
+        """Cancel only pending state; no password or OTP verification here."""
+        db, security = self._db, self._security
+        if security is None or db.in_transaction():
+            return LifecycleFailure("SERVICE_UNAVAILABLE")
+        if not isinstance(request, CancelSetupRequest) or not isinstance(context, RequestContext):
+            return LifecycleFailure("INTERNAL_SERVER_ERROR")
+        digest = token_digest_or_none(session_token)
+        if digest is None:
+            return LifecycleFailure("UNAUTHENTICATED")
+        try:
+            with db.begin():
+                initial = SessionService(db).resolve(session_token)
+                if initial is None:
+                    return LifecycleFailure("UNAUTHENTICATED")
+                locked = self._locked_context(initial, session_token, digest)
+                if locked is None:
+                    return LifecycleFailure("UNAUTHENTICATED")
+                user, row, current = locked
+                if row is not None and row.status == "ENABLED":
+                    security.record_event(db, user_id=user.id, context=context,
+                        event_type="TWO_FACTOR_CANCEL", outcome="FAILED", reason="TWO_FACTOR_ALREADY_ENABLED")
+                    return LifecycleFailure("TWO_FACTOR_ALREADY_ENABLED")
+                if database_now(db) >= current.expires_at:
+                    return LifecycleFailure("UNAUTHENTICATED")
+                if row is not None and row.status == "PENDING":
+                    self._credentials.clear(row)
+                security.record_event(db, user_id=user.id, context=context,
+                    event_type="TWO_FACTOR_CANCEL", outcome="SUCCESS")
+                db.flush()
+                if database_now(db) >= current.expires_at:
+                    raise _LateLifecycleExpiry("UNAUTHENTICATED")
+                return LifecycleSucceeded(LifecycleResponse(status="DISABLED", enabled=False,
+                    reauthentication_required=False))
+        except _LateLifecycleExpiry as exc:
+            return LifecycleFailure(exc.code)
+        except SQLAlchemyError:
+            return LifecycleFailure("SERVICE_UNAVAILABLE")
+        except Exception:
+            return LifecycleFailure("INTERNAL_SERVER_ERROR")
+
+    def enable(self, request: EnableRequest, context: RequestContext, *,
+               session_token: str | None) -> LifecycleResult:
+        if type(request) is not EnableRequest:
+            return LifecycleFailure("INTERNAL_SERVER_ERROR")
+        return self._change_state(request, context, session_token=session_token, enabling=True)
+
+    def disable(self, request: DisableRequest, context: RequestContext, *,
+                session_token: str | None) -> LifecycleResult:
+        if type(request) is not DisableRequest:
+            return LifecycleFailure("INTERNAL_SERVER_ERROR")
+        return self._change_state(request, context, session_token=session_token, enabling=False)
+
+    def _change_state(self, request, context, *, session_token, enabling):
+        db, security, key = self._db, self._security, self._key
+        if (security is None or key is None or db.in_transaction()
+                or not callable(getattr(security, "check_reauth", None))
+                or not callable(getattr(security, "record_otp", None))):
+            return LifecycleFailure("SERVICE_UNAVAILABLE")
+        if not isinstance(context, RequestContext):
+            return LifecycleFailure("INTERNAL_SERVER_ERROR")
+        digest = token_digest_or_none(session_token)
+        if digest is None:
+            return LifecycleFailure("UNAUTHENTICATED")
+        try:
+            with db.begin():
+                result = self._change_state_in_transaction(request, context, session_token, digest, enabling)
+                db.flush()
+            return result
+        except (SQLAlchemyError, SecretEncryptionError):
+            return LifecycleFailure("SERVICE_UNAVAILABLE")
+        except Exception:
+            return LifecycleFailure("INTERNAL_SERVER_ERROR")
+
+    def _change_state_in_transaction(self, request, context, session_token, digest, enabling):
+        db, security, key = self._db, self._security, self._key
+        scope: OtpScope = "ENROLLMENT" if enabling else "OTP"
+        event = "TWO_FACTOR_ENABLE" if enabling else "TWO_FACTOR_DISABLE"
+        initial = SessionService(db).resolve(session_token)
+        if initial is None:
+            return LifecycleFailure("UNAUTHENTICATED")
+        # One call must lock BOTH sets of keys in global order, before User.
+        gates = security.check_reauth(db, username=initial.username, user_id=initial.user_id,
+                                      context=context, scope=scope)
+        if not isinstance(gates, ReauthGates):
+            raise RuntimeError("invalid re-auth gates")
+        locked = self._locked_context(initial, session_token, digest, revoke_all=True)
+        if locked is None:
+            return LifecycleFailure("UNAUTHENTICATED")
+        user, row, current = locked
+        uid, username = user.id, user.username
+
+        def audit(outcome, reason=None):
+            security.record_event(db, user_id=uid, context=context,
+                                  event_type=event, outcome=outcome, reason=reason)
+
+        def password_attempt(outcome):
+            security.record_password(db, username=username, user_id=uid, context=context, outcome=outcome)
+
+        def otp_attempt(outcome):
+            security.record_otp(db, user_id=uid, context=context, scope=scope, outcome=outcome)
+
+        def reject(code, *, otp_outcome=None, outcome="FAILED", retry=None):
+            if otp_outcome is not None:
+                otp_attempt(otp_outcome)
+            audit(outcome, code)
+            return LifecycleFailure(code, retry)
+
+        if not gates.password.allowed:
+            password_attempt("BLOCKED")
+            return reject("RATE_LIMITED", outcome="BLOCKED", retry=gates.password.retry_after)
+        if not verify_password(request.password.get_secret_value(), user.password_hash):
+            password_attempt("FAILED")
+            return reject("INVALID_CREDENTIALS")
+        password_attempt("SUCCESS")
+        now = database_now(db)
+        if now >= current.expires_at:
+            return reject("UNAUTHENTICATED")
+        if enabling:
+            if row is not None and row.status == "ENABLED":
+                return reject("TWO_FACTOR_ALREADY_ENABLED")
+            if row is None or row.status != "PENDING":
+                return reject("SETUP_NOT_PENDING")
+            if row.pending_expires_at is None:
+                raise RuntimeError("invalid pending expiry")
+            if now >= row.pending_expires_at:
+                return reject("SETUP_EXPIRED")
+            deadline = row.pending_expires_at
+        else:
+            if row is None or row.status != "ENABLED":
+                return reject("TWO_FACTOR_NOT_ENABLED")
+            if current.auth_level != "TOTP":
+                return reject("UNAUTHENTICATED")
+            deadline = None
+        if not gates.otp.allowed:
+            return reject("RATE_LIMITED", otp_outcome="BLOCKED", outcome="BLOCKED",
+                          retry=gates.otp.retry_after)
+        if (row.algorithm, row.digits, row.period) != ("SHA1", 6, 30):
+            raise RuntimeError("invalid stored TOTP profile")
+        raw = decode_secret(decrypt_secret(row.encrypted_secret, key))
+        now = database_now(db)
+        if now >= current.expires_at:
+            return reject("UNAUTHENTICATED")
+        if deadline is not None and now >= deadline:
+            return reject("SETUP_EXPIRED")
+        # Current TV1 interface rejects both no match and ambiguity as None.
+        # Distinct typed ambiguity result remains an owner integration gate.
+        step = match_totp_step(raw, request.otp, timestamp=now.timestamp(), window=1)
+        if step is None:
+            return reject("INVALID_OTP", otp_outcome="FAILED")
+        if type(step) is not int or not 0 <= step <= (1 << 63) - 1:
+            raise RuntimeError("invalid core match result")
+        if not enabling:
+            if row.last_used_time_step is None:
+                raise RuntimeError("missing replay state")
+            if step <= row.last_used_time_step:
+                return reject("OTP_REPLAY", otp_outcome="FAILED")
+        now = database_now(db)
+        if now >= current.expires_at:
+            return reject("UNAUTHENTICATED", otp_outcome="FAILED")
+        if deadline is not None and now >= deadline:
+            return reject("SETUP_EXPIRED", otp_outcome="FAILED")
+        # Stage success mutations, including OTP audit. If late expiry occurs,
+        # undo only this savepoint, preserve the password attempt, record failure.
+        try:
+            with db.begin_nested():
+                if enabling:
+                    self._credentials.activate(row, step=step, now=now)
+                else:
+                    self._credentials.clear(row)
+                self._credentials.revoke_access(uid, now=now)
+                otp_attempt("SUCCESS")
+                audit("SUCCESS")
+                db.flush()
+                finished = database_now(db)
+                if finished >= current.expires_at:
+                    raise _LateLifecycleExpiry("UNAUTHENTICATED")
+                if deadline is not None and finished >= deadline:
+                    raise _LateLifecycleExpiry("SETUP_EXPIRED")
+        except _LateLifecycleExpiry as exc:
+            return reject(exc.code, otp_outcome="FAILED")
+        state = "ENABLED" if enabling else "DISABLED"
+        return LifecycleSucceeded(LifecycleResponse(status=state, enabled=enabling,
+                            reauthentication_required=True))

@@ -33,3 +33,41 @@ class SetupResponse(BaseModel):
         if not value.startswith("data:image/png;base64,"):
             raise ValueError("expected a PNG data URL")
         return value
+
+
+class EnableRequest(SetupRequest):
+    """Re-authenticate and confirm the pending credential using an ASCII OTP."""
+    otp: str = Field(repr=False, min_length=6, max_length=6)
+
+    @field_validator("otp")
+    @classmethod
+    def check_otp(cls, value: str) -> str:
+        if not value.isascii() or not value.isdecimal():
+            raise ValueError("OTP must contain exactly 6 ASCII digits")
+        return value
+
+
+class DisableRequest(EnableRequest):
+    """Disable using password and a new OTP from a TOTP session."""
+
+
+class CancelSetupRequest(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", hide_input_in_errors=True)
+
+
+class StatusResponse(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+    status: Literal["DISABLED", "PENDING", "ENABLED"]
+    enabled: bool
+
+    @field_validator("enabled")
+    @classmethod
+    def check_enabled(cls, value: bool, info) -> bool:
+        if "status" in info.data and value != (info.data["status"] == "ENABLED"):
+            raise ValueError("inconsistent credential state")
+        return value
+
+
+class LifecycleResponse(StatusResponse):
+    """Proposed success DTO. Enable/Disable revoke sessions; login again."""
+    reauthentication_required: bool
