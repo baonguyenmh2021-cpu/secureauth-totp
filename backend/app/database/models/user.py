@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING, Optional
 from sqlalchemy import BigInteger, CheckConstraint, Identity, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database.base import Base, TimestampMixin
+from sqlalchemy import BigInteger, CheckConstraint, Identity, String, Text
 
 if TYPE_CHECKING:
     from app.database.models.auth_challenge import AuthChallenge
@@ -22,7 +23,7 @@ class User(Base, TimestampMixin):
     id: Mapped[int] = mapped_column(BigInteger, Identity(always=True), primary_key=True)
     username: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
     email: Mapped[str] = mapped_column(String(254), unique=True, nullable=False)
-    password_hash: Mapped[str] = mapped_column(String, nullable=False)
+    password_hash: Mapped[str] = mapped_column(Text, nullable=False,)
     role: Mapped[str] = mapped_column(String(20), server_default="user", default="user", nullable=False)
 
     totp_credential: Mapped[Optional["TotpCredential"]] = relationship(

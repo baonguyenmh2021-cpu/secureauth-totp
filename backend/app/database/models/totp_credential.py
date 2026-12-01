@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING, Optional
 from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Identity, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database.base import Base, TimestampMixin
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Identity, Integer, String, Text
 
 if TYPE_CHECKING:
     from app.database.models.user import User
@@ -35,7 +36,7 @@ class TotpCredential(Base, TimestampMixin):
         nullable=False,
     )
     status: Mapped[str] = mapped_column(String(16), server_default="DISABLED", default="DISABLED", nullable=False)
-    encrypted_secret: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    encrypted_secret: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     digits: Mapped[int] = mapped_column(Integer, server_default="6", default=6, nullable=False)
     period: Mapped[int] = mapped_column(Integer, server_default="30", default=30, nullable=False)
     algorithm: Mapped[str] = mapped_column(String(16), server_default="SHA1", default="SHA1", nullable=False)
