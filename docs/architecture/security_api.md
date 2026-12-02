@@ -5,7 +5,7 @@
 | Mã tài liệu | D10 |
 | Owner | TV5 – Đặng Nhật Thanh |
 | Phiên bản | 0.3 – 02/12/2026 |
-| Trạng thái | Đã chốt thiết kế; đang chờ triển khai và kiểm thử |
+| Trạng thái | Limiter/adapter đã triển khai; regression 266 PASS ngày 03/12/2026; HTTP verify-login/API Security còn chờ tích hợp |
 | Phối hợp | TV2 Auth, TV4 2FA, TV6 Database, TV3 Frontend |
 
 ## Quyết định TV5 ngày 02/12/2026
@@ -98,9 +98,10 @@ Lab chỉ đọc ba artifact synthetic cố định; thiếu trả 404 LAB_RESUL
 - Baseline/defended dùng cùng input/fake clock, ít nhất 3 run độc lập; app chính giữ defenses. Drift: positions 0/10/29 × offsets −60/−30/−15/0/15/30/60 × windows 0/1/2. Replay concurrency dùng PostgreSQL connections/Sessions riêng.
 - Core int/None được báo MATCHED/NO_UNIQUE_MATCH; chỉ tách NO_MATCH/AMBIGUOUS khi TV1 có typed result. App giữ SHA1/6 digits/30s/T0=0/window ±1.
 - simulation cho mô hình/mock; measured phải nêu tầng component thật, run_id, full commit, UTC time, config, iterations. Dirty tree kèm dirty=true/patch hash. Latency dùng monotonic; p95 nearest-rank; chưa đo hoặc mẫu số 0 dùng null. Export atomic, raw/summary khớp và không chứa bí mật.
-- [ ] Triển khai limiter/logger/adapter và cấu hình HMAC.
-- [ ] Test ngưỡng, cooldown, scope, restart, initial-row race, concurrency, proxy và rollback.
-- [ ] Tích hợp TV2/TV4, kiểm late expiry/audit failure và phân quyền API.
+- [x] Triển khai limiter/adapter, HMAC và audit tối thiểu phục vụ Auth/2FA.
+- [x] Test ngưỡng, cooldown, scope, process restart, initial-row race, concurrency, canonical IP và rollback.
+- [x] Nối startup adapter; tích hợp service Login/Setup/Enable/Disable, kiểm late expiry/audit failure.
+- [ ] TV2 nối HTTP verify-login và QA trước khi mở activation gate; kiểm proxy deployment và phân quyền API đọc khi triển khai.
 - [ ] Xuất ba scenario, evidence thật và báo cáo; review liên module trước merge.
 
 Nguồn: [RFC 6238 §5.2](https://www.rfc-editor.org/rfc/rfc6238.html#section-5.2), [OWASP Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#login-throttling), [OWASP Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude); PROJECT_STRUCTURE V4 và port Auth/2FA hiện có.

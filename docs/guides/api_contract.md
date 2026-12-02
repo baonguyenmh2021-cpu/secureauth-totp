@@ -97,6 +97,8 @@ Enrollment TTL 300s là baseline TV4 V3, chưa được xác nhận trong DEC-AU
 
 ## 7. Security APIs – TV5 target, pending confirmation
 
+**Tiến độ 03/12/2026:** Adapter limiter/audit đã nối qua application lifespan cho Auth và port 2FA; 266 test liên quan PASS. Các GET Security/Lab trong mục này vẫn chưa triển khai. `/api/auth/verify-otp` còn placeholder 503; gate HTTP Enable giữ đóng, không suy ra verify-login đã sẵn sàng từ kết quả service tests.
+
 **Cập nhật 02/12/2026:** TV5 đã chốt thiết kế 5 GET bắt buộc theo [D10 v0.2](../architecture/security_api.md#quyết-định-tv5-ngày-02122026); các nhãn Draft TV5 bên dưới mô tả trạng thái trước lần chốt. Chưa triển khai/nghiệm thu tích hợp và không suy ra TV2/TV4/TV6 đã approve. History limit 20, max 100, cursor theo (created_at,id); statistics 7 ngày UTC; các GET chỉ dùng user từ session. Rate-limit/status để sau MVP. Response/lỗi giữ code/message/request_id; chưa có artifact trả 404 LAB_RESULT_NOT_FOUND.
 
 | ID | Method + path | Purpose | Status |

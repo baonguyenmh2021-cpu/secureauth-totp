@@ -3,10 +3,10 @@
 | Thuộc tính | Giá trị |
 |---|---|
 | Mã tài liệu | D28 |
-| Owner | TV5 – Đăng Nhật Thanh |
+| Owner | TV5 – Đặng Nhật Thanh |
 | Reviewer | TV1, TV2, TV4, TV6 |
-| Phiên bản | 0.1 – 30/11/2026 |
-| Trạng thái | **PLANNED / TEMPLATE – chưa có thực nghiệm, không có kết quả đo** |
+| Phiên bản | 0.2 – 03/12/2026 |
+| Trạng thái | **Đã nghiệm thu môi trường A và limiter B; chưa có số liệu thí nghiệm đối chứng** |
 | Phụ thuộc | D01, D02, D09–D11, D13–D14, D20, D26 |
 
 **Cập nhật protocol 02/12/2026:** Policy/interface TV5 đã chốt tại [D10 v0.2](../architecture/security_api.md#quyết-định-tv5-ngày-02122026). Report vẫn chưa có kết quả đo. Account/identifier 5 lần sai/60s, block 60s; IP bổ sung 30 lần sai/60s, block 60s. Đây là tham số đồ án, không phải ngưỡng RFC/OWASP bắt buộc. Kết quả mới ghi `data/experiments/`, evidence tại `evidence/security_lab/`; test tại `backend/tests/security_lab/` theo V4.
@@ -40,6 +40,35 @@ Unit test dùng FakeClock; fixture PostgreSQL dùng clock thật của DB, khôn
 Bằng chứng nghiệm thu môi trường nhóm A: `evidence/security_lab/group_a_environment.txt`: **16 PASS**, Python 3.11.9, pytest 9.2.0, PostgreSQL test thật; kèm UTC, base commit, dirty state và SHA256 các fixture/DDL đã kiểm thử. Kết quả này chỉ xác nhận fixture/guard/clock; không phải kết quả limiter, replay hay 63 case drift.
 
 Câu hỏi chính ĐT16: **Mã OTP sáu số chống được những tấn công nào và không chống được những tấn công nào?**
+
+### Bàn giao nhóm B ngày 03/12/2026
+
+| Mã | Kết quả |
+|---|---|
+| B01–B02 | Key account/user/IP chuẩn hóa; HMAC-SHA256 có key 32 byte bền vững, cấu hình SecretStr |
+| B03–B04 | Upsert + row lock theo cùng thứ tự scope/key; xử lý race row chưa tồn tại |
+| B05–B06 | Admission trước verifier; ngưỡng/window/cooldown/reset và Retry-After theo D10 |
+| B07 | Challenge/request/IP mới và restart không reset account; success không reset shared IP |
+| B08–B09 | Adapter đủ port Auth/2FA, OTP/IP-only; cùng Session/transaction, hỗ trợ savepoint rollback |
+| B10 | Startup đã nối adapter cho Login/Setup; Enable/Disable service test PASS. HTTP verify-login còn chờ TV2, activation gate giữ đóng |
+
+Files triển khai: `schemas.py` chứa policy/key/decision; `repository.py` upsert/lock và attempt; `defenses/rate_limiter.py` xử lý policy/HMAC/IP; `service.py` cung cấp SecurityAdapter. `security_logger.py` có audit allowlist tối thiểu để Auth/2FA chạy thật; công việc logging đầy đủ nhóm C còn tiếp tục.
+
+`main.py` khởi tạo adapter từ `SECURITY_IDENTIFIER_HMAC_KEY` tại lifespan; thiếu key thì Auth fail closed, key sai làm startup thất bại với lỗi an toàn. Key local đã được tạo một lần trong `.env` được Git ignore; `.env.example` chỉ có hướng dẫn/placeholder. Khởi động local với `--no-proxy-headers`. Không đổi DDL hoặc tự mở gate `two_factor_activation_ready`.
+
+Kết quả: **266 PASS**, gồm 16 test nhóm A, 28 limiter, 10 tích hợp adapter thật và 212 regression Auth/2FA. Có 1 cảnh báo deprecation TestClient/httpx từ dependencies hiện có; không nâng phiên bản trong nhiệm vụ này. `.venv` thiếu email-validator đã được bổ sung đúng pin 2.4.0; pip check đạt.
+
+Kiểm chứng chính: 12 request cạnh tranh row ban đầu chỉ 5 checked/account; 36 request qua nhiều account chỉ 30 checked/IP; process Python mới vẫn thấy block; giờ được đọc sau khi chờ lock (xác nhận qua pg_blocking_pids); rollback savepoint cho phép ghi lại ENROLLMENT FAILED sau staged SUCCESS. HTTP password login trả 429 có header/body Retry-After bằng nhau và không cấp cookie. Test Disable dùng TOTP session evidence tổng hợp trong DB, không chứng minh route verify-login đã chạy.
+
+Bằng chứng: `evidence/security_lab/group_b_rate_limiter.txt`, có command, UTC, base commit/dirty state và SHA256 mã đã kiểm thử. Đây là acceptance/regression, chưa phải measured experiment trước/sau.
+
+Lệnh đã chạy từ `backend/`:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/security_lab/ tests/integration/test_auth_service.py tests/integration/test_auth_http.py tests/test_two_factor_setup.py tests/test_two_factor_verify.py tests/integration/test_two_factor_flow.py -q --tb=short
+```
+
+Còn lại tại điểm tích hợp B10: TV2 nối `check_otp`/`record_otp`/`record_invalid_challenge` vào transaction verify-login cùng replay/challenge/session/audit; sau QA mới mở gate HTTP Enable. Các GET Security và thực nghiệm thuộc nhóm D/E, chưa triển khai trong nhóm B.
 
 Mục tiêu:
 1. Mô tả rủi ro OTP guessing khi server cho phép quá nhiều lần thử.
