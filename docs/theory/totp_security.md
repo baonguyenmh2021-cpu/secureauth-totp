@@ -3,13 +3,30 @@
 > **D02 – Tài liệu lý thuyết bảo mật TOTP**  
 > Dự án: SecureAuth-TOTP · ĐT16 – An toàn thông tin  
 > Phiên bản: 0.2 · Ngày: 2026-11-30  
-> Trạng thái: **DRAFT – chờ TV5 review và xác nhận liên module**  
+> Trạng thái: **Thiết kế TV5 chốt theo D10 v0.2; triển khai/review liên module chưa nghiệm thu**
 > Owner: TV5 – Đăng Nhật Thanh  
 > Reviewer đề xuất: TV1, TV2, TV4, TV6  
 > Phạm vi lưu trữ: `docs/theory/totp_security.md`
 > Revision 0.2: Đồng bộ Rate Limit scopes theo DEC-AUTH-47/75; phân biệt Rate Limit với Replay state; bổ sung contract mới của TV2, match status trong lab và chênh lệch event taxonomy.
 
+**Quyết định bổ sung 02/12/2026:** Người dùng đã ủy quyền chốt thiết kế TV5. [D10 v0.2](../architecture/security_api.md#quyết-định-tv5-ngày-02122026) là nguồn hiện hành cho policy, interface, key/IP, event và API; các phương án/chờ xác nhận bên dưới là lịch sử trước quyết định này. Account 5 lần sai/60s, IP bổ sung 30 lần sai/60s, cùng block 60s; ba scope PASSWORD/OTP/ENROLLMENT độc lập, Disable dùng PASSWORD + OTP. D10 đã đóng lựa chọn thiết kế OPEN-SEC-01–07, còn implementation/test/review. OPEN-SEC-08–10 vẫn cần công việc của owner và evidence. Không đánh dấu test PASS từ quyết định thiết kế.
+
 ---
+
+## Review nhóm A ngày 02/12/2026
+
+Đã rà soát TH-01–TH-10 với code Auth/2FA, Core và models hiện có. Đây là threat model, chưa phải các lỗi đã tái hiện.
+
+| Rủi ro | Điểm kiểm tra đã xác định |
+|---|---|
+| Guessing / rate-limit DoS | Ngưỡng account/IP, cooldown, recovery và false rejection theo D10 |
+| Drift / trùng OTP giữa step | Fake timestamp, 63 tổ hợp; Core hiện báo NO_UNIQUE_MATCH khi None |
+| Replay / race | Credential step dùng chung; hai connection PostgreSQL; kiểm state và session |
+| Bypass / challenge / session misuse | Chưa đủ OTP không có session; expired/consumed/revoked bị từ chối |
+| Secret / information leakage | Allowlist log/error/export; không ghi password, OTP, secret, QR, token |
+| Lab ảnh hưởng ứng dụng | Fixture chỉ secureauth_test, schema qa_tv5 riêng; không public hoặc DB app |
+
+Nhóm A bàn giao fixture và contract. Limiter/logger, security test nghiệp vụ và measured experiments thuộc các nhóm tiếp theo.
 
 ## 1. Mục tiêu và phạm vi
 

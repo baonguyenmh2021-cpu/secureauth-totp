@@ -9,9 +9,35 @@
 | Trạng thái | **PLANNED / TEMPLATE – chưa có thực nghiệm, không có kết quả đo** |
 | Phụ thuộc | D01, D02, D09–D11, D13–D14, D20, D26 |
 
+**Cập nhật protocol 02/12/2026:** Policy/interface TV5 đã chốt tại [D10 v0.2](../architecture/security_api.md#quyết-định-tv5-ngày-02122026). Report vẫn chưa có kết quả đo. Account/identifier 5 lần sai/60s, block 60s; IP bổ sung 30 lần sai/60s, block 60s. Đây là tham số đồ án, không phải ngưỡng RFC/OWASP bắt buộc. Kết quả mới ghi `data/experiments/`, evidence tại `evidence/security_lab/`; test tại `backend/tests/security_lab/` theo V4.
+
 > Đây là report template và protocol dựa trên bàn giao TV5. Không điền kết quả đo, biểu đồ hoặc kết luận thực nghiệm khi chưa chạy. Chỉ dùng lab do nhóm sở hữu, tài khoản/Secret giả và Database test riêng.
 
 ## 1. Mục tiêu và câu hỏi nghiên cứu
+
+### Bàn giao nhóm A ngày 02/12/2026
+
+- [x] A01: Review TH-01–TH-10 tại D02 với Core/Auth/2FA/models.
+- [x] A02: Chốt limiter 5/60/60 account và 30/60/60 IP tại D10.
+- [x] A03: Chốt lần sai đạt ngưỡng vẫn verify; request sau nhận 429; không kéo dài block.
+- [x] A04: Chốt operation/scope, Disable và invalid challenge IP-only.
+- [x] A05: Chốt port Auth/2FA và chữ ký bổ sung TV2 tại D10; tích hợp runtime thuộc nhóm B.
+- [x] A06: Có FakeClock, synthetic identity, fixture PostgreSQL riêng; nghiệm thu bằng test_lab_environment.py.
+- [x] A07: Chốt đường dẫn, lệnh chạy và protocol tái lập bên dưới.
+
+Fixture: `fake_clock`, `lab_identity`, `lab_db` trong `backend/tests/security_lab/conftest.py`; helper test-only tại `lab_support.py`. Mỗi DB test tạo schema `qa_tv5_<uuid>` từ DDL V3, bỏ GRANT/ROLE/app guard và chuyển mọi object public sang schema riêng. Schema được commit để worker dùng connection/Session riêng nhìn thấy nhau, rồi dọn đúng schema sau test. Các guard kiểm database, role, schema owner và tên schema trước thao tác; không sửa DDL gốc.
+
+Đường dẫn: tests tại `backend/tests/security_lab/`; kết quả thí nghiệm tại `data/experiments/`; bằng chứng tại `evidence/security_lab/`. Chỉ tạo artifact khi có nội dung; giữ các placeholder cũ trong `data/demo/experiments/`.
+
+Chạy từ `backend/`:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/security_lab/test_lab_environment.py -v --tb=short
+```
+
+Unit test dùng FakeClock; fixture PostgreSQL dùng clock thật của DB, không monkeypatch giờ hệ thống. Sau này concurrency dùng `lab_db.session()` riêng cho từng worker. Thí nghiệm đối chứng giữ cùng input/time/config, reset fixture mỗi run, tối thiểu 3 lần. Biến độc lập: limiter bật trong defended harness, offset và window; biến phụ thuộc: checked/blocked/accepted, latency, recovery và false rejection. Không có công tắc tắt defense app chính.
+
+Bằng chứng nghiệm thu môi trường nhóm A: `evidence/security_lab/group_a_environment.txt`: **16 PASS**, Python 3.11.9, pytest 9.2.0, PostgreSQL test thật; kèm UTC, base commit, dirty state và SHA256 các fixture/DDL đã kiểm thử. Kết quả này chỉ xác nhận fixture/guard/clock; không phải kết quả limiter, replay hay 63 case drift.
 
 Câu hỏi chính ĐT16: **Mã OTP sáu số chống được những tấn công nào và không chống được những tấn công nào?**
 
@@ -80,11 +106,11 @@ Cùng một tập synthetic requests trong harness, Rate Limiting server-side l�
 | Parameter | Value | Status |
 |---|---|---|
 | Scope | PASSWORD / OTP / ENROLLMENT | Scope split DEC-AUTH-47/75 |
-| Failure threshold | `[TV5 confirm]` | 5 là proposal cũ, chưa final |
-| Observation window | `[TV5 confirm]` | 60s proposal cũ |
-| Block duration | `[TV5 confirm]` | 60s proposal cũ |
-| IP policy | `[TV5/TV6 confirm]` | Trusted proxy/canonical IP pending |
-| Reset policy | `[TV5 confirm]` | Không reset IP shared tùy tiện |
+| Failure threshold | Account 5; IP 30 | Chốt TV5 theo D10 v0.2 |
+| Observation window | 60s từ lần sai đầu | Chốt; kiểm block trước hết window |
+| Block duration | 60s từ lần sai đạt ngưỡng | Request đang block không kéo dài cooldown |
+| IP policy | Canonical ASGI peer; local --no-proxy-headers | Không tin forwarding header client |
+| Reset policy | Success reset account trong scope đã verify | Không reset shared IP/scope khác/challenge mới |
 
 ### 5.4 Results table – intentionally blank
 
@@ -151,7 +177,7 @@ Expected design property: cùng Credential/step tối đa một lần consume th
 | accepted | Requests được xác minh và xử lý thành công | Không phải tổng OTP đúng nếu transaction rollback |
 | block_rate | blocked / total | Ghi denominator |
 | mean_latency | Trung bình latency | ms, ghi số mẫu |
-| p95_latency | 95th percentile | Ghi thuật toán percentile |
+| p95_latency | Nearest-rank: sorted[ceil(0.95*n)-1] | ms; n=0 thì null; đo monotonic clock |
 | recovery_time | Thời gian tới khi thử lại được | s |
 | drift_acceptance | Accepted cases / valid cases | Trong ma trận xác định |
 
