@@ -1,6 +1,16 @@
-"""Unique-step matching, ambiguity rejection, windows and strict OTP format."""
+"""Unique-step matching, typed ambiguity rejection, windows and strict OTP format.
+
+Author: TV1 - Trần Quốc Trường
+"""
 import pytest
-from app.modules.totp import generate_hotp, match_totp_step, verify_totp
+from app.modules.totp import (
+    TOTPMatchResult,
+    TOTPMatchStatus,
+    generate_hotp,
+    match_totp,
+    match_totp_step,
+    verify_totp,
+)
 
 KEY = b'12345678901234567890'
 
@@ -77,3 +87,88 @@ def test_invalid_configuration_does_not_become_wrong_otp():
 def test_core_is_stateless_not_replay_protection():
     assert match_totp_step(KEY, '755224', 0) == 0
     assert match_totp_step(KEY, '755224', 0) == 0
+
+
+# --- Typed match_totp() / DEC-AUTH-73 / DR-05 tests (TV1 - Trần Quốc Trường) ---
+
+SYNTHETIC_AMBIGUOUS_KEY = b"synthetic-ambiguity-test-key"
+AMBIGUOUS_STEP_A = 231388
+AMBIGUOUS_STEP_B = 231389
+AMBIGUOUS_OTP = "626104"
+
+
+@pytest.mark.parametrize("algorithm", ["sha1", "SHA1"])
+def test_match_totp_typed_matched_and_no_match(algorithm):
+    valid = generate_hotp(KEY, 10)
+    matched = match_totp(KEY, valid, 300, digits=6, period=30, algorithm=algorithm, window=0)
+    assert matched == TOTPMatchResult(status=TOTPMatchStatus.MATCHED, matched_step=10)
+    assert matched.is_matched is True
+
+    wrong = "000000" if valid != "000000" else "999999"
+    missed = match_totp(KEY, wrong, 300, digits=6, period=30, algorithm=algorithm, window=0)
+    assert missed == TOTPMatchResult(status=TOTPMatchStatus.NO_MATCH, matched_step=None)
+    assert missed.is_matched is False
+
+
+def test_match_totp_step_zero_typed_result():
+    result = match_totp(KEY, "755224", 0, digits=6, period=30, algorithm="SHA1", window=1)
+    assert result == TOTPMatchResult(status=TOTPMatchStatus.MATCHED, matched_step=0)
+    assert result.matched_step is not None
+    assert result.is_matched is True
+
+
+def test_match_totp_real_cryptographic_ambiguous_collision():
+    assert generate_hotp(SYNTHETIC_AMBIGUOUS_KEY, AMBIGUOUS_STEP_A, 6) == AMBIGUOUS_OTP
+    assert generate_hotp(SYNTHETIC_AMBIGUOUS_KEY, AMBIGUOUS_STEP_B, 6) == AMBIGUOUS_OTP
+
+    ts_a = AMBIGUOUS_STEP_A * 30
+    assert match_totp(SYNTHETIC_AMBIGUOUS_KEY, AMBIGUOUS_OTP, ts_a, window=0) == TOTPMatchResult(
+        status=TOTPMatchStatus.MATCHED, matched_step=AMBIGUOUS_STEP_A
+    )
+    ambiguous_w1 = match_totp(SYNTHETIC_AMBIGUOUS_KEY, AMBIGUOUS_OTP, ts_a, window=1)
+    assert ambiguous_w1 == TOTPMatchResult(status=TOTPMatchStatus.AMBIGUOUS, matched_step=None)
+    assert ambiguous_w1.is_matched is False
+    assert match_totp_step(SYNTHETIC_AMBIGUOUS_KEY, AMBIGUOUS_OTP, ts_a, window=1) is None
+    assert verify_totp(SYNTHETIC_AMBIGUOUS_KEY, AMBIGUOUS_OTP, ts_a, window=1) is False
+
+    ambiguous_w2 = match_totp(SYNTHETIC_AMBIGUOUS_KEY, AMBIGUOUS_OTP, ts_a, window=2)
+    assert ambiguous_w2 == TOTPMatchResult(status=TOTPMatchStatus.AMBIGUOUS, matched_step=None)
+
+
+def test_match_totp_ambiguity_scans_all_candidates(monkeypatch):
+    checked = []
+
+    def fake_hotp(secret, counter, digits, algorithm):
+        checked.append(counter)
+        return "123456" if counter in (9, 10) else "654321"
+
+    monkeypatch.setattr("app.modules.totp.totp.generate_hotp", fake_hotp)
+    result = match_totp(KEY, "123456", 300, window=1)
+    assert result == TOTPMatchResult(status=TOTPMatchStatus.AMBIGUOUS, matched_step=None)
+    assert checked == [9, 10, 11]
+
+
+@pytest.mark.parametrize("otp", ["", "75522", " 755224", "٧٥٥٢٢٤", "７５５２２４", "²²²²²²", 755224, None])
+def test_match_totp_malformed_otp_returns_no_match(otp):
+    assert match_totp(KEY, otp, 0, window=1) == TOTPMatchResult(
+        status=TOTPMatchStatus.NO_MATCH, matched_step=None
+    )
+
+
+@pytest.mark.parametrize("bad_kwargs", [{"window": 3}, {"window": True}, {"algorithm": "MD5"}, {"digits": 7}])
+def test_match_totp_invalid_config_raises_value_error(bad_kwargs):
+    with pytest.raises(ValueError):
+        match_totp(KEY, "755224", 0, **bad_kwargs)
+
+
+def test_totp_match_result_invariants():
+    with pytest.raises(ValueError):
+        TOTPMatchResult(status=TOTPMatchStatus.MATCHED, matched_step=None)
+    with pytest.raises(ValueError):
+        TOTPMatchResult(status=TOTPMatchStatus.MATCHED, matched_step=-1)
+    with pytest.raises(ValueError):
+        TOTPMatchResult(status=TOTPMatchStatus.MATCHED, matched_step=True)
+    with pytest.raises(ValueError):
+        TOTPMatchResult(status=TOTPMatchStatus.NO_MATCH, matched_step=0)
+    with pytest.raises(ValueError):
+        TOTPMatchResult(status=TOTPMatchStatus.AMBIGUOUS, matched_step=1)

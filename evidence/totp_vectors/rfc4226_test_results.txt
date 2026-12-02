@@ -1,7 +1,32 @@
+# RFC 4226 HOTP Test Vectors — Execution Evidence (TV1)
+Author: TV1 - Trần Quốc Trường
+Branch: feature/totp-core (base HEAD cb93933 + TV1 DR-05 typed-result update)
+Measured At (UTC): 2026-12-02T13:05:04Z
+Environment: Windows 10 | Python 3.11.9
+Database Required: None (pure Python standard-library unit tests)
+Note: Only official public RFC 4226 Appendix D test secret is used; no real account secrets.
+
+## 1. RFC 4226 Appendix D — 10 HOTP Vectors (SHA-1, 6 digits)
+Counter | Expected | Actual   | Match
+--------+----------+----------+------
+      0 | 755224   | 755224   | PASS
+      1 | 287082   | 287082   | PASS
+      2 | 359152   | 359152   | PASS
+      3 | 969429   | 969429   | PASS
+      4 | 338314   | 338314   | PASS
+      5 | 254676   | 254676   | PASS
+      6 | 287922   | 287922   | PASS
+      7 | 162583   | 162583   | PASS
+      8 | 399871   | 399871   | PASS
+      9 | 520489   | 520489   | PASS
+
+## 2. Pytest Execution Log
+Command: .venv\Scripts\python.exe -m pytest tests/test_hotp.py -v
+
 ============================= test session starts =============================
-platform win32 -- Python 3.11.9, pytest-9.2.0, pluggy-1.7.0 -- D:\ATTT\ATTT CK\secureauth-totp\backend\.venv\Scripts\python.exe
+platform win32 -- Python 3.11.9, pytest-9.2.0, pluggy-1.7.0 -- <repo>\backend\.venv\Scripts\python.exe
 cachedir: .pytest_cache
-rootdir: D:\ATTT\ATTT CK\secureauth-totp\backend
+rootdir: <repo>\backend
 plugins: anyio-4.16.0
 collecting ... collected 56 items
 
@@ -62,4 +87,4 @@ tests/test_hotp.py::test_counter_bounds_and_reference[18446744073709551615-sha25
 tests/test_hotp.py::test_counter_bounds_and_reference[18446744073709551615-sha512] PASSED [ 98%]
 tests/test_hotp.py::test_leading_zero PASSED                             [100%]
 
-============================= 56 passed in 0.34s ==============================
+============================= 56 passed in 0.13s ==============================
