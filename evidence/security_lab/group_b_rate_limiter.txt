@@ -1,0 +1,42 @@
+TV5 Group B rate limiter and Auth/2FA regression
+Evidence recorded UTC: 2026-12-02T17:51:00Z
+Local date: 03/12/2026 Asia/Saigon
+Base commit: b7aed5019f427fb15e9ba698597db935e9421b5d
+Working tree: dirty; includes Group B implementation and tests
+Command (from backend): .\.venv\Scripts\python.exe -m pytest tests/security_lab/ tests/integration/test_auth_service.py tests/integration/test_auth_http.py tests/test_two_factor_setup.py tests/test_two_factor_verify.py tests/integration/test_two_factor_flow.py -q --tb=short
+Database: secureauth_test; isolated QA schemas only
+Scope: 54 Group A/B cases (16 environment + 28 limiter + 10 real-adapter integration); 212 related Auth/2FA regression cases
+Not certified: TV2 HTTP verify-login OTP, TV4 HTTP activation gate, Security read APIs, measured lab experiments
+
+........................................................................ [ 27%]
+........................................................................ [ 54%]
+........................................................................ [ 81%]
+..................................................                       [100%]
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\Admin\source\AN_TOAN_THONG_TIN\secureauth-totp\backend\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+266 passed, 1 warning in 82.01s (0:01:22)
+
+
+Additional environment check: pip check => No broken requirements found.
+Missing declared dependency email-validator==2.4.0 installed into local .venv with existing requirements-lock constraints.
+Local HMAC configuration provisioned without displaying key; backend/.env remains ignored.
+
+
+SHA256 of Group B implementation, fixtures and DDL:
+428dbba18e52bd2c48c42978dbf02bfb54d6240575095a0263ba3c6cfaf5d5b6  backend/app/core/config.py
+1356d2fcc396bb1fdc09844b814ce9fc6968faa3dd8cc430bd5afebc228bd70f  backend/app/main.py
+b1ca77a485a288cb45751afa95b156d6be50a00c18c34bc859e18c4039e653a0  backend/app/modules/security_lab/schemas.py
+8c9790f1139d5f41577d284a2387c55a3158c4d619b0b8cac58341b3589df1c5  backend/app/modules/security_lab/repository.py
+c7837eb46f7422e3f2c9cb7f84b36f45842da7c3efcb734384cda98df3e502f7  backend/app/modules/security_lab/service.py
+e7b5ae076a6c6af2b6f0e9988deda0fb652aa1625339f7393eee24d4a811d030  backend/app/modules/security_lab/defenses/rate_limiter.py
+e6b682130969249b2f96edfe724a50e8d43d573093f691a8fe201a6be73f4379  backend/app/modules/security_lab/defenses/security_logger.py
+2c866b5f0b1e8ccf32de06e939a9148280e34f88045ff9828d2b9648aaec346c  backend/tests/security_lab/conftest.py
+d9cdf94724905d903d7a6e9df977b7c751272ce1660a2a8b9dca6ca495b7b143  backend/tests/security_lab/lab_support.py
+ebfc50594ee5a1dbde775a83acae414d2045c55ac5abb909f23c932426a625b7  backend/tests/security_lab/test_lab_environment.py
+f83b9fa7339e33d3465474e00570ae408f7494c371a7b68caf49b16193acaab6  backend/tests/security_lab/test_rate_limiter.py
+7781799edfb9002ad2763b4b96efbc61fda566e7a17ffc932a43ecaf05efd5f3  backend/tests/security_lab/test_auth_security.py
+954d5371cd6778f3d81fd2c0726c87a99c10259252691d3a538b420ba7a1ff1d  backend/sql/schema/secureauth_schema_v3_app.sql
