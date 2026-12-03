@@ -4,9 +4,11 @@
 |---|---|
 | Mã tài liệu | D10 |
 | Owner | TV5 – Đặng Nhật Thanh |
-| Phiên bản | 0.4 – 03/12/2026 |
-| Trạng thái | Limiter/adapter/logging đã triển khai; regression 326 PASS; HTTP verify-login/API Security còn chờ tích hợp |
+| Phiên bản | 0.7 – 04/12/2026 |
+| Trạng thái | Đã đồng bộ adapter/audit với OTP-login TV2 sau merge; D01–D05 đã QA độc lập; gate Enable giữ đóng |
 | Phối hợp | TV2 Auth, TV4 2FA, TV6 Database, TV3 Frontend |
+
+**QA sau merge 04/12/2026:** 460 PASS, 1 warning trong 282.68 giây trên môi trường DB test (408 trước đó + 17 tích hợp TV2/TV5 thật + 35 OTP flow TV2). Evidence `evidence/security_lab/group_b_otp_integration.txt`. B10 đã đạt tích hợp OTP-login trong lab; gate HTTP Enable vẫn đóng để review rollout. Các số liệu 326/408 trong các mục bàn giao dưới đây là snapshot trước merge.
 
 ## Quyết định TV5 ngày 02/12/2026
 
@@ -49,19 +51,21 @@ Adapter tại `security_lab/service.py`, dùng limiter/logger/repository TV5 và
 | check_otp | Bổ sung cho TV2 login OTP; user_id=None chỉ kiểm IP |
 | record_invalid_challenge | Bổ sung cho TV2; cập nhật OTP IP-only và attempt |
 
-Giữ chữ ký hiện có của AuthSecurityPort/LifecycleSecurityPort. Hai method bổ sung nhận cùng db/context; check_otp nhận user_id, trả PasswordGate; record_invalid_challenge nhận outcome. Không duy trì thêm public interface begin_attempt/finish_attempt song song.
+Giữ chữ ký hiện có của AuthSecurityPort/LifecycleSecurityPort. Sau merge TV2 ngày 04/12, check_otp nhận thêm scope="OTP" tương thích LoginOtpSecurityPort và từ chối scope khác; trả PasswordGate. Các caller cũ không truyền scope vẫn hoạt động. Không duy trì thêm public interface begin_attempt/finish_attempt song song.
 
-Chữ ký bổ sung đã chốt cho bước tích hợp TV2 (chưa phải implementation):
+Chữ ký adapter hiện đã triển khai cho TV2:
 
 ```python
 def check_otp(self, db: Session, *, user_id: int | None,
-              context: RequestContext) -> PasswordGate: ...
+              context: RequestContext, scope: Literal["OTP"] = "OTP") -> PasswordGate: ...
 
 def record_invalid_challenge(self, db: Session, *, context: RequestContext,
                              outcome: Literal["FAILED", "BLOCKED"]) -> None: ...
 ```
 
 `record_invalid_challenge` cần admission IP-only của `check_otp(user_id=None)` trong cùng transaction. Challenge lỗi trả INVALID_CHALLENGE hoặc RATE_LIMITED; không có outcome SUCCESS. Scope re-auth: setup dùng PASSWORD, enable dùng PASSWORD + ENROLLMENT, disable dùng PASSWORD + OTP; status/cancel không tiêu thụ lượt verify.
+
+TV2 hiện gọi `record_otp(user_id=None, scope="OTP", outcome="FAILED"/"BLOCKED")` cho challenge không xác định; adapter hỗ trợ trực tiếp bằng admission hiện có. Khi lookup không có user, admission chỉ gồm IP. Nếu user bị xóa sau lookup, giữ nguyên các key đã khóa nhưng attempt/audit không ghi FK user đã xóa. Không lấy thêm key, không cho user None ghi SUCCESS hoặc scope ENROLLMENT. `record_invalid_challenge` vẫn giữ cho caller IP-only cũ.
 
 Deduplicate/sort keys theo `(scope, scope_key)`; với từng key, upsert rồi SELECT FOR UPDATE theo cùng thứ tự. Khóa chung: RateLimit → User → Credential → Challenge → Session. Lấy giờ UTC mới bằng clock_timestamp() sau lock, giữ khóa tới outer commit/rollback. Admission context gắn transaction + request UUID; record phải có admission, không tăng counter hai lần cho cùng request/type; dọn context cuối transaction.
 
@@ -81,7 +85,7 @@ Replay dùng chung credential last_used_time_step, chỉ nhận step mới hơn.
 
 - Writer chỉ nhận user_id nội bộ, UUID server, canonical peer IP, thời gian có timezone và event/outcome/reason theo allowlist cặp hợp lệ. Chuẩn hóa thời gian UTC; không có tham số body/metadata/password/OTP/secret/token.
 - Tên cũ LOGIN_FAILED/LOGIN_PASSWORD_FAILED → PASSWORD_FAILED; CHALLENGE_CREATED/OTP_REQUIRED → OTP_CHALLENGE_ISSUED; OTP_FAILED → OTP_VERIFICATION_FAILED; TOTP_ENABLED/2FA_ENABLED → TWO_FACTOR_ENABLE; TOTP_DISABLED/2FA_DISABLED → TWO_FACTOR_DISABLE. CHALLENGE_EXPIRED → CHALLENGE_REJECTED + INVALID_CHALLENGE; reason REPLAY → OTP_REPLAY.
-- RATE_LIMIT_TRIGGERED/RATE_LIMIT_BLOCKED và OTP_SUCCESS thiếu ngữ cảnh nghiệp vụ nên bị từ chối; caller phải gửi canonical event theo operation. Thêm UNAUTHORIZED_ACCESS FAILED với reason UNAUTHENTICATED/FORBIDDEN cho API bảo vệ ở nhóm D.
+- RATE_LIMIT_TRIGGERED/RATE_LIMIT_BLOCKED thiếu scope nên vẫn bị từ chối. Sau merge TV2, alias OTP_SUCCESS SUCCESS/None được chuẩn hóa thành **OTP_VERIFIED**, tách khỏi LOGIN_SUCCESS để không trùng audit hoặc tăng sai bộ đếm đăng nhập. OTP_FAILED FAILED/INVALID_CHALLENGE thành CHALLENGE_REJECTED; FAILED/OTP_REPLAY (hoặc REPLAY) thành OTP_REPLAY_REJECTED; FAILED/INVALID_OTP thành OTP_VERIFICATION_FAILED. Tổ hợp khác vẫn bị từ chối. UNAUTHORIZED_ACCESS FAILED nhận reason UNAUTHENTICATED/FORBIDDEN.
 - Mỗi root transaction chỉ có một audit request UUID/IP. Khi có admission, audit phải cùng RequestContext. Attempt giữ unique(request_id,attempt_type); event khác nhau trong cùng request được phép, cùng canonical event bị từ chối.
 - Với READ COMMITTED theo engine hiện tại, writer lấy pg_advisory_xact_lock theo SHA256 namespace + request UUID rồi kiểm tra request_id/event_type trước INSERT. Caller giữ thứ tự khóa nghiệp vụ và User anchor; không lấy thêm limiter key sau audit hoặc tái sử dụng UUID cho request khác. Mỗi write lấy lại khóa để an toàn khi savepoint rollback. Root commit/rollback dọn binding; nested rollback không mất context.
 - Chống event trùng áp dụng khi mọi writer dùng adapter TV5; không bổ sung UNIQUE DDL hoặc bảo vệ trước SQL ghi trực tiếp ngoài adapter. Lỗi writer phải propagate để outer service rollback; không tự commit hoặc fallback ghi dữ liệu nhạy cảm ra console/file.
@@ -106,6 +110,51 @@ History: limit 20, tối đa 100; sort `(created_at DESC,id DESC)`, cursor bound
 
 Lab chỉ đọc ba artifact synthetic cố định; thiếu trả 404 LAB_RESULT_NOT_FOUND, artifact hỏng trả 503. Rate-limit/status để sau MVP.
 
+### Triển khai nhóm D ngày 03/12/2026
+
+Đã thêm 5 GET trong `app/modules/security_lab/router.py` và đăng ký tại `app/main.py`. D01–D05 đã đạt **82 trường hợp kiểm thử độc lập** trên `secureauth_test`; dùng session/tài khoản và artifact synthetic, không gọi DB ứng dụng hoặc tạo kết quả thí nghiệm thật. Schema dưới đây là bản TV5 bàn giao cho TV3, chưa có xác nhận review của TV3/TV2. Session TOTP tổng hợp chỉ kiểm tra authorization/evidence, chưa chứng minh HTTP verify-login thật.
+
+Hồi quy chung đạt **408 PASS, 1 warning trong 349.74 giây** (82 D + 326 trước đó). Minh chứng `evidence/security_lab/group_d_security_api.txt` ghi môi trường, command/output và hash nguồn; toàn bộ DB cases dùng secureauth_test trong schema QA cô lập. Warning Starlette/httpx hiện có không làm test thất bại.
+
+- Dùng cookie theo `AuthHttpPolicy`, kiểm tra SessionService và challenge evidence; challenge token, session hết hạn/revoked hoặc auth_level không khớp trạng thái credential bị từ chối 401. User/admin đều chỉ đọc lịch sử và thống kê của chính mình.
+- Khóa theo User → Credential → Session, resolve lại sau khi chờ lock và kiểm expiry sau thao tác đọc. Không cấp/gia hạn session hoặc thay đổi limiter/log trong GET. Cơ chế đồng bộ dựa trên các writer TV2/TV4 tuân thủ cùng thứ tự khóa.
+- Query chỉ cho `limit` và `cursor` ở history; các GET khác không nhận query. Từ chối query lặp, tham số lạ (kể cả `user_id`, `path`, `url`) bằng 422 sau khi xác thực. Lỗi validation dùng envelope Auth đã làm sạch; không trả lại input.
+- `next_cursor` là chuỗi opaque base64url của boundary `(UTC timestamp,id)`. Boundary phải còn tồn tại và thuộc user hiện tại; cursor sai, của user khác hoặc đã bị retention xóa trả 422. UI bỏ cursor và tải lại trang đầu. Item không trả ID, request UUID, IP, digest hoặc user_id.
+- History chỉ xuất taxonomy được logger chấp nhận; gặp event/reason ngoài contract thì fail closed với 503. Thống kê lấy một mốc giờ DB, một câu SQL cho cả bốn bộ đếm để cùng snapshot. `rate_limited` đếm DISTINCT UUID từ cả BLOCKED attempt và event; UUID NULL không được tính. OTP FAILED đã bao gồm replay khi nghiệp vụ ghi attempt FAILED; không cộng replay event lần nữa.
+- Response/lỗi đều qua AuthRoute, có `Cache-Control: no-store` và `X-Request-ID` do server tạo. Không nhận request UUID hay IP từ forwarding header của client.
+
+#### Schema kết quả bàn giao cho TV3 và phần E
+
+Ba artifact JSON mới sẽ nằm trong `data/experiments/` tại repository root. API không đọc CSV/placeholder cũ trong `data/demo/experiments/` và không tự chạy lab. Chưa tạo artifact khi chưa có số liệu đo.
+
+| GET suffix | Tệp cố định | Payload riêng |
+|---|---|---|
+| rate-limit | rate_limit_results.json | before, after, p95_ms |
+| clock-drift | clock_drift_results.json | rows gồm server_time, client_time, window, matched_step, accepted |
+| replay | replay_results.json | rows gồm case_id, attempts, accepted, rejected |
+
+Schema Pydantic được công bố trong OpenAPI. Mọi object đều từ chối trường ngoài schema; không có trường metadata/body tùy ý.
+
+| Trường chung | Kiểu và ý nghĩa |
+|---|---|
+| source | `simulation` hoặc `measured` |
+| run_id | 1–64 ký tự ASCII chữ/số/gạch dưới/gạch nối; bắt đầu bằng chữ/số |
+| commit | Full SHA Git 40 ký tự hex viết thường |
+| measured_at | ISO datetime có timezone UTC; dùng cả cho thời điểm tạo simulation |
+| component | `simulation`, `core_totp`, `rate_limiter`, `two_factor_service`, `auth_http`; phải khớp source |
+| dirty, patch_sha256 | dirty mặc định false; khi true bắt buộc SHA256 patch 64 hex; khi false hash phải null |
+| config.profile | algorithm=SHA1, digits=6, period=30, t0=0, window=0..2 |
+| config.policy | account_failures=5, ip_failures=30, window_seconds=60, block_seconds=60 |
+| config.iterations | Số lượt lặp của cấu hình, integer 1..1000000; ý nghĩa cụ thể ghi trong báo cáo run |
+
+`before`/`after` gồm số nguyên không âm `total`, `checked`, `blocked`, `accepted`; checked+blocked=total, accepted≤checked. Hai mode cùng total, baseline blocked=0. `p95_ms` là latency request của defended harness, số hữu hạn ≥0 hoặc null khi chưa đo; phần E tính nearest-rank. Mỗi artifact mô tả một run; báo cáo phần E tổng hợp tối thiểu 3 run độc lập.
+
+Drift row dùng Unix seconds nguyên không âm; window 0..2; matched_step là integer ≥0 hoặc null, accepted tương ứng với matched_step khác null. Replay case_id là `sequential` hoặc `concurrent`; accepted+rejected=attempts. Tối đa 10000 rows và tối thiểu 1 row mỗi artifact dạng rows.
+
+Reader giới hạn 1 MiB, kiểm file thường, từ chối symlink, JSON trùng key, số không hữu hạn, schema sai và trường thừa. File thiếu trả 404 `LAB_RESULT_NOT_FOUND`; file hỏng/không đọc được trả 503 `SERVICE_UNAVAILABLE`. Không trả nội dung file lỗi hoặc đường dẫn ra client. Phần E phải xuất nguyên tử và chỉ chứa dữ liệu synthetic được phép; reader không chứng nhận tính đúng của phép đo chỉ từ metadata.
+
+UI TV3: 401 yêu cầu đăng nhập lại; 404 lab hiển thị “Chưa có dữ liệu”; history rỗng là `items: []`, `next_cursor: null`; statistics không có dữ liệu trả bốn bộ đếm 0; 503 hiển thị dịch vụ tạm thời chưa sẵn sàng. Không có quyền admin đọc chéo user trong MVP này.
+
 ## 5. Thực nghiệm và nghiệm thu
 
 - Baseline/defended dùng cùng input/fake clock, ít nhất 3 run độc lập; app chính giữ defenses. Drift: positions 0/10/29 × offsets −60/−30/−15/0/15/30/60 × windows 0/1/2. Replay concurrency dùng PostgreSQL connections/Sessions riêng.
@@ -114,7 +163,11 @@ Lab chỉ đọc ba artifact synthetic cố định; thiếu trả 404 LAB_RESUL
 - [x] Triển khai limiter/adapter, HMAC và audit tối thiểu phục vụ Auth/2FA.
 - [x] Test ngưỡng, cooldown, scope, process restart, initial-row race, concurrency, canonical IP và rollback.
 - [x] Nối startup adapter; tích hợp service Login/Setup/Enable/Disable, kiểm late expiry/audit failure.
-- [ ] TV2 nối HTTP verify-login và QA trước khi mở activation gate; kiểm proxy deployment và phân quyền API đọc khi triển khai.
+- [x] Triển khai 5 GET Security/Lab, public schema và đăng ký router; cập nhật bản bàn giao TV3.
+- [x] Kiểm thử độc lập D01–D05: 82 case, gồm phân quyền/cursor/thống kê/artifact/error/session/lock wait.
+- [ ] Review schema nhóm D với TV3 và tích hợp session từ OTP đăng nhập thật của TV2.
+- [x] TV2 đã cung cấp verify-login/challenge consumption/TOTP session; TV5 đã đồng bộ signature và canonical audit, có test tích hợp adapter thật.
+- [ ] Activation gate HTTP Enable vẫn đóng; review rollout/QA trước khi mở. Kiểm proxy deployment khi triển khai.
 - [ ] Xuất ba scenario, evidence thật và báo cáo; review liên module trước merge.
 
 Nguồn: [RFC 6238 §5.2](https://www.rfc-editor.org/rfc/rfc6238.html#section-5.2), [OWASP Authentication](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#login-throttling), [OWASP Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude); PROJECT_STRUCTURE V4 và port Auth/2FA hiện có.

@@ -71,7 +71,7 @@ def test_legacy_event_mapping(legacy, event_type, outcome, reason, expected_reas
     ("TWO_FACTOR_ENABLE", "FAILED", "OTP_REPLAY"),
     ("RATE_LIMIT_TRIGGERED", "BLOCKED", "RATE_LIMITED"),
     ("RATE_LIMIT_BLOCKED", "BLOCKED", "RATE_LIMITED"),
-    ("OTP_SUCCESS", "SUCCESS", None),
+    ("OTP_SUCCESS", "FAILED", "INVALID_OTP"),
     ({"event": CANARY}, "FAILED", None),
     ("PASSWORD_FAILED", [CANARY], None),
     ("PASSWORD_FAILED", "FAILED", {"password": CANARY}),

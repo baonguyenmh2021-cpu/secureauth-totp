@@ -22,6 +22,7 @@ _RULES = {
     "OTP_CHALLENGE_ISSUED": {("INFO", None)},
     "CHALLENGE_REJECTED": {("FAILED", "INVALID_CHALLENGE"), ("BLOCKED", "RATE_LIMITED")},
     "OTP_VERIFICATION_FAILED": {("FAILED", "INVALID_OTP")},
+    "OTP_VERIFIED": {("SUCCESS", None)},
     "OTP_REPLAY_REJECTED": {("FAILED", "OTP_REPLAY")},
     "OTP_BLOCKED": {("BLOCKED", "RATE_LIMITED")},
     "LOGIN_SUCCESS": {("SUCCESS", None)},
@@ -46,6 +47,7 @@ _ALIASES = {
     "TOTP_ENABLED": "TWO_FACTOR_ENABLE", "2FA_ENABLED": "TWO_FACTOR_ENABLE",
     "TOTP_DISABLED": "TWO_FACTOR_DISABLE", "2FA_DISABLED": "TWO_FACTOR_DISABLE",
     "OTP_FAILED": "OTP_VERIFICATION_FAILED",
+    "OTP_SUCCESS": "OTP_VERIFIED",
 }
 
 
@@ -75,7 +77,12 @@ def canonical_event(event_type, outcome, reason):
     if (type(event_type) is not str or type(outcome) is not str or
             (reason is not None and type(reason) is not str)):
         raise ValueError("Unsupported audit event")
-    # A generic legacy rate event has no operation scope; reject ambiguity.
+    # TV2 uses OTP_FAILED for three distinct outcomes. Canonicalize by reason.
+    if event_type == "OTP_FAILED":
+        if reason == "INVALID_CHALLENGE":
+            event_type = "CHALLENGE_REJECTED"
+        elif reason in {"OTP_REPLAY", "REPLAY"}:
+            event_type = "OTP_REPLAY_REJECTED"
     if event_type == "CHALLENGE_EXPIRED" and reason in {None, "CHALLENGE_EXPIRED", "INVALID_CHALLENGE"}:
         event_type, reason = "CHALLENGE_REJECTED", "INVALID_CHALLENGE"
     event_type = _ALIASES.get(event_type, event_type)

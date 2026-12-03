@@ -1,0 +1,73 @@
+TV5 Group D Security read API acceptance and regression
+Recorded UTC: 2026-12-03 14:27:25 UTC
+Base commit: b4a3c52b0014dbc36234f08cc89739d9c14c18e1
+Branch: feature/security-lab
+Working tree: dirty; Group D implementation, tests and documentation not committed
+Command (pytest portion, from backend): .\.venv\Scripts\python.exe -m pytest tests/security_lab/ tests/integration/test_auth_service.py tests/integration/test_auth_http.py tests/test_two_factor_setup.py tests/test_two_factor_verify.py tests/integration/test_two_factor_flow.py -q --tb=short
+Output captured with PowerShell Tee-Object to a temporary file.
+Scope: 82 Group D cases plus 326 existing A/B/C and Auth/2FA regression cases.
+Initial D-only command: .\.venv\Scripts\python.exe -m pytest tests/security_lab/test_security_read_api.py -q --tb=short
+Initial D-only result: 82 passed, 1 warning in 109.79s; final regression also checks limiter table count in the GET non-mutation case.
+
+Database safety:
+- All DB work targets secureauth_test, secureauth_app role; never the application database.
+- TV5 lab_db creates and drops only its generated qa_tv5_<uuid> schema with database/role/owner guards.
+- Existing TV2/TV4 regression fixtures use secureauth_test private qa_v3_<uuid> schemas and rollback DDL/data.
+- Group D has an autouse guard rejecting application engine connections; HTTP overrides get_db to lab_db.
+- Artifact schema fixtures use pytest tmp_path only; they are synthetic, not measured experiments.
+- No artifacts written to data/experiments; no application DB pruning or activation gate change.
+
+Acceptance covers:
+- Full persisted session on all five GETs; missing/malformed/unknown/challenge tokens rejected.
+- Expired/future/revoked sessions, credential/auth-level mismatch and synthetic TOTP challenge evidence.
+- Own-user history/admin isolation, timestamp ties, concurrent new insert, invalid/foreign/deleted cursor.
+- Default/max page size, query validation, 7-day UTC boundaries, OTP replay counting and blocked UUID dedup.
+- Fixed artifact reads, valid/missing/corrupt/oversize/schema/duplicate-key/nonfinite and no sensitive payload fields.
+- Safe SQL outage/error envelopes, late expiry, GET non-mutation and actual PostgreSQL User-lock wait followed by revocation recheck.
+- OpenAPI registration of all five main.py routes without running the application lifespan.
+
+Still pending: TV3 schema review; TV2 real HTTP OTP-login/session issuance integration; deployment proxy QA; measured Group E experiments.
+Synthetic TOTP session evidence is not proof of real OTP-login execution.
+
+Environment verified via a read-only connection to secureauth_test:
+Database: secureauth_test
+Role: secureauth_app
+PostgreSQL: 18.6
+Python: 3.11.9
+OS: Windows-10-10.0.19045-SP0
+pytest: 9.2.0
+fastapi: 0.165.0
+pydantic: 2.14.4
+SQLAlchemy: 2.1.9
+psycopg: 3.3.9
+starlette: 1.10.0
+httpx: 0.29.0
+
+Final pytest output:
+........................................................................ [ 17%]
+........................................................................ [ 35%]
+........................................................................ [ 52%]
+........................................................................ [ 70%]
+........................................................................ [ 88%]
+................................................                         [100%]
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\Admin\source\AN_TOAN_THONG_TIN\secureauth-totp\backend\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+408 passed, 1 warning in 349.74s (0:05:49)
+
+SHA256 of current implementation, D tests and database fixtures/DDL:
+9c30118b4fbb01af64e8e90e7ec0830abd66d8fedca94b0820ac39cd23f97a36  backend/app/main.py
+a1910ef1922f1288169cc963645e1dba72db7b1116be0b6310411baccca82a29  backend/app/modules/security_lab/schemas.py
+311708d82ea81dabb9505cb1ddaba7090800cb1b963e90d5e6dfe6d749d36bde  backend/app/modules/security_lab/repository.py
+e49cdd5da1f9b75534b5a397573b92f0e2751cf60393f62299149450e31fe276  backend/app/modules/security_lab/service.py
+c13daaee01a70fc2815c905110502c8f9bf22c7284b2ac30a5a631f1e8338051  backend/app/modules/security_lab/router.py
+566e42e2c44d60c511dc5879b822aea39cd80a18b98158540521143c7ebe8998  backend/app/modules/security_lab/defenses/security_logger.py
+e7b5ae076a6c6af2b6f0e9988deda0fb652aa1625339f7393eee24d4a811d030  backend/app/modules/security_lab/defenses/rate_limiter.py
+0a2de2beb8c133bedc5f4f76f53f36684c11cacf0070c675b366c2f0d86add85  backend/tests/security_lab/test_security_read_api.py
+2c866b5f0b1e8ccf32de06e939a9148280e34f88045ff9828d2b9648aaec346c  backend/tests/security_lab/conftest.py
+d9cdf94724905d903d7a6e9df977b7c751272ce1660a2a8b9dca6ca495b7b143  backend/tests/security_lab/lab_support.py
+668fd6c6ae1dc55466cfcc9572049d6e156342a881bace28b242d425ea813cc3  backend/tests/integration/test_database.py
+954d5371cd6778f3d81fd2c0726c87a99c10259252691d3a538b420ba7a1ff1d  backend/sql/schema/secureauth_schema_v3_app.sql

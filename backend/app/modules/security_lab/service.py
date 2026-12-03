@@ -1,17 +1,31 @@
 """TV5 production adapter. All operations share the caller's transaction."""
+import base64
+import binascii
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+import json
+import os
+from pathlib import Path
+import re
+import stat
 from typing import Callable
 
-from sqlalchemy import event
+from sqlalchemy import event, select
 from sqlalchemy.orm import Session
 
-from app.modules.auth.challenge_service import database_now
+from app.database.models import AuthSession, TotpCredential
+from app.modules.auth.challenge_service import database_now, token_digest_or_none
+from app.modules.auth.repository import UserRepository
+from app.modules.auth.session_service import SessionService
 from app.modules.auth.service import PasswordGate, RequestContext
 from app.modules.two_factor.service import ReauthGates
 from app.modules.security_lab import repository
 from app.modules.security_lab.defenses.rate_limiter import RateLimiter, canonical_ip
-from app.modules.security_lab.defenses.security_logger import RETENTION_DAYS, write_event
+from app.modules.security_lab.defenses.security_logger import RETENTION_DAYS, canonical_event, write_event
+from app.modules.security_lab.schemas import (
+    ClockDriftResult, HistoryItem, HistoryResponse, RateLimitResult, ReplayResult,
+    StatisticsResponse,
+)
 
 _STATE = "tv5_rate_admission"
 
@@ -86,11 +100,24 @@ class SecurityAdapter:
         gates = self._admit(db, context, {"PASSWORD": password, scope: otp})
         return ReauthGates(gates["PASSWORD"], gates[scope])
 
-    def check_otp(self, db, *, user_id, context):
+    def check_otp(self, db, *, user_id, context, scope="OTP"):
+        if scope != "OTP":
+            raise ValueError("Login admission requires OTP scope")
         keys = self._limiter.otp_keys(user_id, context.ip_address)
         return self._admit(db, context, {"OTP": keys})["OTP"]
 
     def record_otp(self, db, *, user_id, context, scope, outcome):
+        if user_id is None:
+            if scope != "OTP" or outcome not in {"FAILED", "BLOCKED"}:
+                raise ValueError("Unknown challenge cannot succeed")
+            # TV2 may discover an account was deleted after the initial lookup.
+            # Retain exactly the already locked keys, but never write a stale FK.
+            admission = db.info.get(_STATE)
+            keys = (admission.groups.get("OTP") if admission is not None else None)
+            if keys is None:
+                raise RuntimeError("No OTP admission for unknown challenge")
+            self._finish(db, context, "OTP", keys, outcome)
+            return
         if type(user_id) is not int or user_id <= 0:
             raise ValueError("Expected internal user ID")
         keys = self._limiter.otp_keys(user_id, context.ip_address, scope)
@@ -132,3 +159,150 @@ def prune_security_logs(db, *, dry_run=True, batch_size=1000) -> RetentionResult
     cutoff = database_now(db) - timedelta(days=RETENTION_DAYS)
     counts = repository.prune_security_records(db, cutoff=cutoff, batch_size=batch_size, dry_run=dry_run)
     return RetentionResult(cutoff, dry_run, **counts)
+
+
+class SecurityReadFailure(Exception):
+    """Fixed public code only; never include database, cookie or artifact contents."""
+    def __init__(self, code):
+        self.code = code
+        super().__init__(code)
+
+
+def _encode_cursor(timestamp, row_id):
+    payload = json.dumps([timestamp.astimezone(timezone.utc).isoformat(), row_id],
+                         separators=(",", ":")).encode("ascii")
+    return base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+
+
+def _decode_cursor(value):
+    try:
+        if not isinstance(value, str) or re.fullmatch(r"[A-Za-z0-9_-]{1,192}", value) is None:
+            raise ValueError
+        raw = base64.b64decode(value + "=" * (-len(value) % 4), altchars=b"-_", validate=True)
+        parts = json.loads(raw)
+        if not isinstance(parts, list) or len(parts) != 2 or not isinstance(parts[0], str):
+            raise ValueError
+        timestamp, row_id = datetime.fromisoformat(parts[0]), parts[1]
+        if (timestamp.utcoffset() != timedelta(0) or type(row_id) is not int
+                or not 0 < row_id < 2**63 or _encode_cursor(timestamp, row_id) != value):
+            raise ValueError
+        return timestamp, row_id
+    except (ValueError, TypeError, OverflowError, UnicodeError, binascii.Error):
+        raise SecurityReadFailure("VALIDATION_ERROR") from None
+
+
+_ARTIFACT_ROOT = Path(__file__).resolve().parents[4] / "data" / "experiments"
+_ARTIFACTS = {
+    "rate-limit": ("rate_limit_results.json", RateLimitResult),
+    "clock-drift": ("clock_drift_results.json", ClockDriftResult),
+    "replay": ("replay_results.json", ReplayResult),
+}
+_MAX_ARTIFACT_BYTES = 1024 * 1024
+
+
+def _unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _invalid_json_constant(value):
+    raise ValueError("Non-finite JSON number")
+
+
+def read_lab_artifact(scenario):
+    """Fixed, bounded local reads; no lab execution and no client file paths."""
+    filename, schema = _ARTIFACTS[scenario]
+    path = _ARTIFACT_ROOT / filename
+    try:
+        # Reject links, directories and paths redirected outside the fixed folder.
+        if path.is_symlink() or path.resolve() != _ARTIFACT_ROOT.resolve() / filename:
+            raise ValueError("Invalid artifact path")
+        with path.open("rb") as stream:
+            if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                raise ValueError("Invalid artifact file")
+            data = stream.read(_MAX_ARTIFACT_BYTES + 1)
+        if not data or len(data) > _MAX_ARTIFACT_BYTES:
+            raise ValueError("Invalid artifact size")
+        # Check duplicate keys before Pydantic's strict JSON validation. The typed
+        # schema rejects extra fields at every level, including secret payloads.
+        json.loads(data, object_pairs_hook=_unique_object, parse_constant=_invalid_json_constant)
+        return schema.model_validate_json(data)
+    except FileNotFoundError:
+        raise SecurityReadFailure("LAB_RESULT_NOT_FOUND") from None
+    except (OSError, ValueError, RecursionError):
+        raise SecurityReadFailure("SERVICE_UNAVAILABLE") from None
+
+
+class SecurityReadService:
+    """Protected reads use a fresh transaction and never renew or issue sessions."""
+    def __init__(self, db):
+        self._db = db
+
+    def _authorize(self, token):
+        db = self._db
+        initial = SessionService(db).resolve(token)
+        if initial is None:
+            raise SecurityReadFailure("UNAUTHENTICATED")
+        # Same parent-first lock convention as TV2/TV4. Locks serialize reads
+        # with credential changes and session revocation by cooperating writers.
+        if UserRepository(db).lock_by_id(initial.user_id) is None:
+            raise SecurityReadFailure("UNAUTHENTICATED")
+        credential = db.scalar(select(TotpCredential).where(
+            TotpCredential.user_id == initial.user_id).with_for_update()
+            .execution_options(populate_existing=True))
+        locked = db.scalar(select(AuthSession).where(
+            AuthSession.token_digest == token_digest_or_none(token),
+            AuthSession.user_id == initial.user_id).with_for_update()
+            .execution_options(populate_existing=True))
+        current = SessionService(db).resolve(token) if locked is not None else None
+        if current is None or current.user_id != initial.user_id:
+            raise SecurityReadFailure("UNAUTHENTICATED")
+        if credential is not None and credential.status not in {"DISABLED", "PENDING", "ENABLED"}:
+            raise SecurityReadFailure("SERVICE_UNAVAILABLE")
+        if (credential is not None and credential.status == "ENABLED") != (current.auth_level == "TOTP"):
+            raise SecurityReadFailure("UNAUTHENTICATED")
+        return current
+
+    def read(self, token, operation):
+        if token_digest_or_none(token) is None:
+            raise SecurityReadFailure("UNAUTHENTICATED")
+        if self._db.in_transaction():
+            raise SecurityReadFailure("SERVICE_UNAVAILABLE")
+        with self._db.begin():
+            current = self._authorize(token)
+            result = operation(current.user_id)
+            # Reject late expiry after database or file reads, before response.
+            if database_now(self._db) >= current.expires_at:
+                raise SecurityReadFailure("UNAUTHENTICATED")
+            return result
+
+    def history(self, user_id, *, limit=20, cursor=None):
+        if type(limit) is not int or not 1 <= limit <= 100:
+            raise SecurityReadFailure("VALIDATION_ERROR")
+        boundary = _decode_cursor(cursor) if cursor is not None else None
+        if boundary is not None and not repository.history_boundary_exists(
+                self._db, user_id=user_id, timestamp=boundary[0], row_id=boundary[1]):
+            raise SecurityReadFailure("VALIDATION_ERROR")
+        rows = repository.history_page(self._db, user_id=user_id, limit=limit, boundary=boundary)
+        items = []
+        for row in rows[:limit]:
+            # Do not reflect unrecognized legacy/raw SQL strings through history.
+            try:
+                event_type, outcome, reason = canonical_event(row.event_type, row.outcome, row.reason)
+            except ValueError:
+                raise SecurityReadFailure("SERVICE_UNAVAILABLE") from None
+            items.append(HistoryItem(event_type=event_type, outcome=outcome, reason=reason,
+                                     created_at=row.created_at.astimezone(timezone.utc)))
+        next_cursor = (_encode_cursor(rows[limit - 1].created_at, rows[limit - 1].id)
+                       if len(rows) > limit else None)
+        return HistoryResponse(items=items, next_cursor=next_cursor)
+
+    def statistics(self, user_id):
+        end = database_now(self._db).astimezone(timezone.utc)
+        counts = repository.security_statistics(self._db, user_id=user_id,
+                                                 start=end - timedelta(days=7), end=end)
+        return StatisticsResponse(**counts)

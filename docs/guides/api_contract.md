@@ -95,22 +95,26 @@ Không dùng các tên lỗi cũ trong PROJECT_STRUCTURE V3 như OTP_INVALID/CHA
 
 Enrollment TTL 300s là baseline TV4 V3, chưa được xác nhận trong DEC-AUTH như Challenge TTL 120s. Fernet và `TOTP_ENCRYPTION_KEY` là proposal TV4; key management/rotation còn mở.
 
-## 7. Security APIs – TV5 target, pending confirmation
+## 7. Security APIs – triển khai TV5 và chờ nghiệm thu
 
-**Tiến độ 03/12/2026:** Adapter limiter/audit đã nối qua application lifespan cho Auth và port 2FA; 266 test liên quan PASS. Các GET Security/Lab trong mục này vẫn chưa triển khai. `/api/auth/verify-otp` còn placeholder 503; gate HTTP Enable giữ đóng, không suy ra verify-login đã sẵn sàng từ kết quả service tests.
+**Tiến độ 04/12/2026:** Đã triển khai 5 GET Security/Lab và đăng ký router trong main.py; **82 case QA độc lập phần D đạt** trên secureauth_test. Schema chi tiết tại [D10 v0.7 phần API đọc](../architecture/security_api.md#4-api-đọc). Sau merge TV2, `/api/auth/verify-otp` đã có luồng thật qua TV4; adapter TV5 đã nhận scope OTP/user_id None và chuẩn hóa audit tương thích. Test mới dùng credential synthetic được mã hóa, verifier/limiter/session thật, có HTTP verify → me → Security history/statistics → logout. Bản schema TV5 vẫn chờ TV3 review; gate HTTP Enable giữ đóng.
 
-**Cập nhật 02/12/2026:** TV5 đã chốt thiết kế 5 GET bắt buộc theo [D10 v0.2](../architecture/security_api.md#quyết-định-tv5-ngày-02122026); các nhãn Draft TV5 bên dưới mô tả trạng thái trước lần chốt. Chưa triển khai/nghiệm thu tích hợp và không suy ra TV2/TV4/TV6 đã approve. History limit 20, max 100, cursor theo (created_at,id); statistics 7 ngày UTC; các GET chỉ dùng user từ session. Rate-limit/status để sau MVP. Response/lỗi giữ code/message/request_id; chưa có artifact trả 404 LAB_RESULT_NOT_FOUND.
+Hồi quy sau merge đạt **460 PASS, 1 warning trong 282.68 giây**; evidence `evidence/security_lab/group_b_otp_integration.txt`. Đây là kiểm chứng tích hợp trong lab/DB test; không phải kết quả deployment hoặc số liệu đo phần E.
+
+Kết quả ngày 03/12 trước merge TV2: A/B/C/D cùng Auth/2FA đạt **408 PASS, 1 warning trong 349.74 giây**. DB cases chỉ dùng secureauth_test với schema QA riêng. Evidence `group_d_security_api.txt` giữ nguyên trạng thái tại thời điểm đó; test HTTP OTP-login thật được bổ sung trong cập nhật 04/12. Chưa có measured artifact phần E.
+
+**Thiết kế chốt 02/12/2026 và đã triển khai 03/12/2026:** History limit 20, max 100, cursor theo (created_at,id); statistics 7 ngày UTC; các GET chỉ dùng user từ session. Rate-limit/status để sau MVP. Response/lỗi giữ code/message/request_id; chưa có artifact trả 404 LAB_RESULT_NOT_FOUND. QA độc lập bên dưới chưa đồng nghĩa đã nghiệm thu tích hợp HTTP OTP-login hoặc TV2/TV3/TV4/TV6 đã review.
 
 | ID | Method + path | Purpose | Status |
 |---|---|---|---|
-| API-SEC-01 | GET `/api/security/history` | History current user | Draft TV5 |
-| API-SEC-02 | GET `/api/security/statistics` | Statistics current user | Draft TV5 |
+| API-SEC-01 | GET `/api/security/history` | History current user | QA độc lập PASS; chờ review/tích hợp |
+| API-SEC-02 | GET `/api/security/statistics` | Statistics current user | QA độc lập PASS; chờ review/tích hợp |
 | API-SEC-03 | GET `/api/security/rate-limit/status` | Optional limiter state | Optional; requires group approval |
-| API-LAB-01 | GET `/api/lab/results/rate-limit` | Read fixed result | Draft TV5 |
-| API-LAB-02 | GET `/api/lab/results/clock-drift` | Read fixed result | Draft TV5 |
-| API-LAB-03 | GET `/api/lab/results/replay` | Read fixed result | Draft TV5 |
+| API-LAB-01 | GET `/api/lab/results/rate-limit` | Read fixed result | QA fixture PASS; chờ kết quả E |
+| API-LAB-02 | GET `/api/lab/results/clock-drift` | Read fixed result | QA fixture PASS; chờ kết quả E |
+| API-LAB-03 | GET `/api/lab/results/replay` | Read fixed result | QA fixture PASS; chờ kết quả E |
 
-Không có API chạy lab từ Browser, không nhận URL mục tiêu tùy ý. Khi chưa có kết quả, TV5 V3 đề xuất 404 `LAB_RESULT_NOT_FOUND`; UI hiển thị “Chưa có dữ liệu”. `source` là `simulation` hoặc `measured`; measured cần run_id, commit, UTC time và config.
+Không có API chạy lab từ Browser, không nhận URL mục tiêu tùy ý. Chưa có kết quả trả 404 `LAB_RESULT_NOT_FOUND`; UI hiển thị “Chưa có dữ liệu”. `source` là `simulation` hoặc `measured`; artifact cần run_id, full commit SHA, UTC time, component và config. Chỉ đọc JSON theo ba tên cố định trong data/experiments; chưa tạo artifact khi chưa có kết quả. Mọi GET yêu cầu full session hợp lệ; chỉ history nhận limit/cursor, query khác hoặc lặp trả 422. Response có Cache-Control:no-store và X-Request-ID do server tạo; file hỏng trả 503 SERVICE_UNAVAILABLE an toàn.
 
 ## 8. Request/data rules
 
