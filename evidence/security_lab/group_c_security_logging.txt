@@ -1,0 +1,35 @@
+TV5 Group C security logging acceptance and regression
+Evidence recorded UTC: 2026-12-03 13:37:34 UTC
+Local date: 03/12/2026 Asia/Saigon
+Base commit: a2d91d490cb07483d7add1c01db5bb44e87c1cce
+Working tree: dirty; includes Group C implementation and tests
+Command (from backend): .\.venv\Scripts\python.exe -m pytest tests/security_lab/ tests/integration/test_auth_service.py tests/integration/test_auth_http.py tests/test_two_factor_setup.py tests/test_two_factor_verify.py tests/integration/test_two_factor_flow.py -q --tb=short
+Scope: 60 Group C logging cases plus 266 Group A/B and related Auth/2FA regression cases
+Database: secureauth_test; isolated QA schemas only
+Retention: dry-run and deletion tested only in private QA schemas; no application DB pruning or scheduler enabled
+Duplicate audit protection: TV5 writer under READ COMMITTED using request advisory locks; no schema uniqueness/DDL change
+Not certified: TV2 HTTP OTP verify-login, Security read APIs, deployment proxy configuration, measured before/after experiments
+
+........................................................................ [ 22%]
+........................................................................ [ 44%]
+........................................................................ [ 66%]
+........................................................................ [ 88%]
+......................................                                   [100%]
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\Admin\source\AN_TOAN_THONG_TIN\secureauth-totp\backend\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+326 passed, 1 warning in 180.90s (0:03:00)
+
+
+
+SHA256 of Group C implementation, tests, fixtures and DDL:
+566e42e2c44d60c511dc5879b822aea39cd80a18b98158540521143c7ebe8998  backend/app/modules/security_lab/defenses/security_logger.py
+c3fbefa2c2f9bb2f1fbc32fecb87f7491c302c0796e39c290347b6253ac5c551  backend/app/modules/security_lab/repository.py
+3ef8c03a16b989ffd587fd27e55f186e816b555a28ebc5ed9892fe56755577e4  backend/app/modules/security_lab/service.py
+718e600740dd2e6b4e467886fc2d4b0668d98c8e0c6e7eb02678daa80df5f08d  backend/tests/security_lab/test_security_logging.py
+2c866b5f0b1e8ccf32de06e939a9148280e34f88045ff9828d2b9648aaec346c  backend/tests/security_lab/conftest.py
+d9cdf94724905d903d7a6e9df977b7c751272ce1660a2a8b9dca6ca495b7b143  backend/tests/security_lab/lab_support.py
+954d5371cd6778f3d81fd2c0726c87a99c10259252691d3a538b420ba7a1ff1d  backend/sql/schema/secureauth_schema_v3_app.sql

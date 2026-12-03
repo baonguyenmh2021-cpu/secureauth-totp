@@ -17,6 +17,8 @@
 
 ## Review nhóm A ngày 02/12/2026
 
+**Tiến độ nhóm C ngày 03/12/2026:** Đã hoàn thiện logging allowlist, alias mapping, context UUID/UTC/IP, chống event trùng qua writer và retention preview/batch. Regression 326 PASS, gồm 60 test logging mới; xem bàn giao C trong `docs/experiments/security_lab_report.md`. Không thay đổi trạng thái HTTP verify-login hoặc các kết quả thí nghiệm chưa chạy.
+
 Đã rà soát TH-01–TH-10 với code Auth/2FA, Core và models hiện có. Đây là threat model, chưa phải các lỗi đã tái hiện.
 
 | Rủi ro | Điểm kiểm tra đã xác định |

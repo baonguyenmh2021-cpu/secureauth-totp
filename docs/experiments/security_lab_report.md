@@ -5,8 +5,8 @@
 | Mã tài liệu | D28 |
 | Owner | TV5 – Đặng Nhật Thanh |
 | Reviewer | TV1, TV2, TV4, TV6 |
-| Phiên bản | 0.2 – 03/12/2026 |
-| Trạng thái | **Đã nghiệm thu môi trường A và limiter B; chưa có số liệu thí nghiệm đối chứng** |
+| Phiên bản | 0.3 – 03/12/2026 |
+| Trạng thái | **Đã nghiệm thu môi trường A, limiter B và logging C; chưa có số liệu thí nghiệm đối chứng** |
 | Phụ thuộc | D01, D02, D09–D11, D13–D14, D20, D26 |
 
 **Cập nhật protocol 02/12/2026:** Policy/interface TV5 đã chốt tại [D10 v0.2](../architecture/security_api.md#quyết-định-tv5-ngày-02122026). Report vẫn chưa có kết quả đo. Account/identifier 5 lần sai/60s, block 60s; IP bổ sung 30 lần sai/60s, block 60s. Đây là tham số đồ án, không phải ngưỡng RFC/OWASP bắt buộc. Kết quả mới ghi `data/experiments/`, evidence tại `evidence/security_lab/`; test tại `backend/tests/security_lab/` theo V4.
@@ -69,6 +69,26 @@ Lệnh đã chạy từ `backend/`:
 ```
 
 Còn lại tại điểm tích hợp B10: TV2 nối `check_otp`/`record_otp`/`record_invalid_challenge` vào transaction verify-login cùng replay/challenge/session/audit; sau QA mới mở gate HTTP Enable. Các GET Security và thực nghiệm thuộc nhóm D/E, chưa triển khai trong nhóm B.
+
+### Bàn giao nhóm C ngày 03/12/2026
+
+| Mã | Kết quả triển khai |
+|---|---|
+| C01 | Canonical event/outcome/reason có cặp hợp lệ; map alias rõ ngữ cảnh, từ chối tên rate-limit/OTP success mơ hồ |
+| C02 | LoginAttempt riêng SecurityLog; record context dùng cùng UUID server và UTC, IP chuẩn hóa |
+| C03 | Attempt unique theo request/type; audit lock transaction theo request UUID và kiểm canonical event chống trùng; hỗ trợ savepoint |
+| C04 | Chữ ký writer chỉ có trường cho phép; validate identity/time/peer/digest trước ghi DB |
+| C05 | Test canary tổng hợp cho injection, body/metadata, dữ liệu bí mật và log/HTTP error không phản chiếu input |
+| C06 | Writer không commit; lỗi INSERT audit thật khiến Auth rollback counter/attempt/session, trả lỗi an toàn |
+| C07 | IP backend-only, API policy không xuất IP/digest; retention 30 ngày có preview mặc định, batch và rollback |
+
+Mã thay đổi: `defenses/security_logger.py` (taxonomy, validation, duplicate lock), `repository.py` (attempt validation và retention queries), `service.py` (audit/admission context và maintenance entry point), `tests/security_lab/test_security_logging.py` (acceptance nhóm C). Giữ nguyên chữ ký record_event và schema TV6.
+
+`prune_security_logs` chỉ được kiểm thử trong schema QA. Chưa xóa log DB ứng dụng, chưa tạo lịch maintenance, chưa đổi quyền database. Caller maintenance dùng Session/transaction riêng; preview bằng dry_run=True, execute bằng dry_run=False, commit/rollback do caller. API Security nhóm D và verify-login TV2 vẫn chưa triển khai; không coi test logging là kiểm thử hai phần này.
+
+Kết quả nhóm C: **326 PASS trong 180.90s**, gồm 60 test logging mới và 266 test môi trường/limiter/Auth/2FA trước đó chạy cùng suite. Có 1 warning deprecation TestClient/httpx từ dependencies hiện có. HTTP test xác nhận request ID client bị bỏ qua, forwarded header không thay peer IP, audit outage trả 503 an toàn và không cấp cookie. Canary tổng hợp không xuất hiện trong persisted audit, error response hoặc captured application logs.
+
+Minh chứng: `evidence/security_lab/group_c_security_logging.txt`, kèm lệnh, UTC, base commit/dirty state và SHA256 nguồn. Bộ test gọi đúng command regression của nhóm B và tự thu thêm test_security_logging.py. Đây là acceptance/regression, không phải số liệu thí nghiệm đối chứng.
 
 Mục tiêu:
 1. Mô tả rủi ro OTP guessing khi server cho phép quá nhiều lần thử.

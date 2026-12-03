@@ -4,8 +4,8 @@
 |---|---|
 | Mã tài liệu | D10 |
 | Owner | TV5 – Đặng Nhật Thanh |
-| Phiên bản | 0.3 – 02/12/2026 |
-| Trạng thái | Limiter/adapter đã triển khai; regression 266 PASS ngày 03/12/2026; HTTP verify-login/API Security còn chờ tích hợp |
+| Phiên bản | 0.4 – 03/12/2026 |
+| Trạng thái | Limiter/adapter/logging đã triển khai; regression 326 PASS; HTTP verify-login/API Security còn chờ tích hợp |
 | Phối hợp | TV2 Auth, TV4 2FA, TV6 Database, TV3 Frontend |
 
 ## Quyết định TV5 ngày 02/12/2026
@@ -76,6 +76,19 @@ Replay dùng chung credential last_used_time_step, chỉ nhận step mới hơn.
 - record_password/record_otp chỉ ghi attempt; service gọi record_event cho từng semantic event. Tên legacy phải map sang canonical, không phát thêm alias. LOGIN_SUCCESS chỉ được commit cùng session.
 - Dùng trường model hiện có, allowlist event/reason phía server. Không ghi password/hash, OTP, secret/ciphertext, QR URI, token/digest token, key, body hoặc exception text.
 - Retention local attempt/audit 30 ngày UTC; API không xuất IP/digest. Cleanup triển khai riêng, không xóa limiter state còn hiệu lực.
+
+### Hợp đồng logging nhóm C ngày 03/12/2026
+
+- Writer chỉ nhận user_id nội bộ, UUID server, canonical peer IP, thời gian có timezone và event/outcome/reason theo allowlist cặp hợp lệ. Chuẩn hóa thời gian UTC; không có tham số body/metadata/password/OTP/secret/token.
+- Tên cũ LOGIN_FAILED/LOGIN_PASSWORD_FAILED → PASSWORD_FAILED; CHALLENGE_CREATED/OTP_REQUIRED → OTP_CHALLENGE_ISSUED; OTP_FAILED → OTP_VERIFICATION_FAILED; TOTP_ENABLED/2FA_ENABLED → TWO_FACTOR_ENABLE; TOTP_DISABLED/2FA_DISABLED → TWO_FACTOR_DISABLE. CHALLENGE_EXPIRED → CHALLENGE_REJECTED + INVALID_CHALLENGE; reason REPLAY → OTP_REPLAY.
+- RATE_LIMIT_TRIGGERED/RATE_LIMIT_BLOCKED và OTP_SUCCESS thiếu ngữ cảnh nghiệp vụ nên bị từ chối; caller phải gửi canonical event theo operation. Thêm UNAUTHORIZED_ACCESS FAILED với reason UNAUTHENTICATED/FORBIDDEN cho API bảo vệ ở nhóm D.
+- Mỗi root transaction chỉ có một audit request UUID/IP. Khi có admission, audit phải cùng RequestContext. Attempt giữ unique(request_id,attempt_type); event khác nhau trong cùng request được phép, cùng canonical event bị từ chối.
+- Với READ COMMITTED theo engine hiện tại, writer lấy pg_advisory_xact_lock theo SHA256 namespace + request UUID rồi kiểm tra request_id/event_type trước INSERT. Caller giữ thứ tự khóa nghiệp vụ và User anchor; không lấy thêm limiter key sau audit hoặc tái sử dụng UUID cho request khác. Mỗi write lấy lại khóa để an toàn khi savepoint rollback. Root commit/rollback dọn binding; nested rollback không mất context.
+- Chống event trùng áp dụng khi mọi writer dùng adapter TV5; không bổ sung UNIQUE DDL hoặc bảo vệ trước SQL ghi trực tiếp ngoài adapter. Lỗi writer phải propagate để outer service rollback; không tự commit hoặc fallback ghi dữ liệu nhạy cảm ra console/file.
+- Retention entry point: `prune_security_logs(db, dry_run=True, batch_size=1000)` trong service.py. Chỉ dùng transaction PostgreSQL riêng, không đang admission/audit. Preview mặc định; execute chỉ khi truyền dry_run=False; tối đa batch_size mỗi bảng, batch_size 1–1000, SKIP LOCKED, caller commit/rollback. Chỉ xóa attempt/event có timestamp **nhỏ hơn** DB clock trừ 30 ngày; giữ đúng mốc 30 ngày và mọi limiter state/session/credential/user.
+- Chưa tự chạy cleanup trên DB ứng dụng và chưa tạo lịch tự động. TV6 điều phối maintenance và quyền role; backend được đọc audit để xử lý, giao diện chỉ trả event_type/created_at/outcome/reason của user hiện tại khi nhóm D triển khai. Raw IP và identifier digest không xuất qua API lịch sử hoặc lab artifacts.
+
+Tham chiếu: [OWASP Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html#data-to-exclude), [PostgreSQL 18 advisory locks](https://www.postgresql.org/docs/18/explicit-locking.html#ADVISORY-LOCKS). Retention 30 ngày là quyết định local của đồ án.
 
 ## 4. API đọc
 
