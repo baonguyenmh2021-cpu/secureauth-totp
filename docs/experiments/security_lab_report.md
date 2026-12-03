@@ -5,8 +5,8 @@
 | Mã tài liệu | D28 |
 | Owner | TV5 – Đặng Nhật Thanh |
 | Reviewer | TV1, TV2, TV4, TV6 |
-| Phiên bản | 0.6 – 04/12/2026 |
-| Trạng thái | **A/B/C và QA D01–D05 đã đạt; đã nối OTP-login TV2 với adapter thật; còn review TV3/rollout gate; chưa có số liệu thí nghiệm E** |
+| Phiên bản | 0.7 – 04/12/2026 |
+| Trạng thái | **A/B/C và phần D đã hoàn thành trong phạm vi lab; TV3 đã đồng ý schema; còn rollout gate và số liệu thực nghiệm E** |
 | Phụ thuộc | D01, D02, D09–D11, D13–D14, D20, D26 |
 
 **Cập nhật protocol 02/12/2026:** Policy/interface TV5 đã chốt tại [D10 v0.2](../architecture/security_api.md#quyết-định-tv5-ngày-02122026). Report vẫn chưa có kết quả đo. Account/identifier 5 lần sai/60s, block 60s; IP bổ sung 30 lần sai/60s, block 60s. Đây là tham số đồ án, không phải ngưỡng RFC/OWASP bắt buộc. Kết quả mới ghi `data/experiments/`, evidence tại `evidence/security_lab/`; test tại `backend/tests/security_lab/` theo V4.
@@ -99,8 +99,16 @@ Minh chứng: `evidence/security_lab/group_c_security_logging.txt`, kèm lệnh,
 | D03 | PASS: ba GET cố định rate-limit/clock-drift/replay đọc artifact fixture hợp lệ; không nhận query path/user_id hoặc chạy lab từ HTTP |
 | D04 | PASS: session/challenge, expiry/revocation, trạng thái 2FA, late expiry; xác nhận lock wait thật bằng pg_blocking_pids rồi kiểm lại revocation |
 | D05 | PASS: thiếu artifact 404, lỗi DB/file/schema 503 an toàn; từ chối extra fields, duplicate key, nonfinite, quá 1 MiB; không sinh dữ liệu đo |
-| D06 | Schema/OpenAPI đã kiểm bằng fixture và có bản bàn giao tại D10 v0.6; **chờ TV3 review**, chưa coi là đã thống nhất liên thành viên |
-| D07 | Đăng ký router/OpenAPI và HTTP router đã kiểm độc lập; **còn phối hợp TV2** cho session cấp từ HTTP verify-login thật |
+| D06 | Hoàn thành: schema/OpenAPI đã QA; TV3 đã review và đồng ý theo xác nhận người dùng ngày 04/12; contract hiện hành D10 v0.8 |
+| D07 | Hoàn thành: router đăng ký trong main.py/OpenAPI; GET Security được kiểm bằng session từ HTTP OTP-login thật; API lab chỉ đọc artifact cố định đã xuất |
+
+**Rà soát và chạy lại phần D ngày 04/12/2026:** Đối chiếu D01–D07 trong `Nhiem_vu/dsach_nvu.docx` với code/contract hiện hành: đã đáp ứng yêu cầu backend/lab. Chạy lại 82 case D cùng 1 case HTTP OTP-login → GET Security history/statistics → logout, kết quả **83 PASS, 1 warning trong 65.48 giây**. DB cases chỉ dùng secureauth_test và schema QA riêng; artifact là fixture synthetic trong thư mục tạm. Không phát hiện lỗi cần sửa mã ở lượt rà soát này.
+
+Evidence mới: `evidence/security_lab/group_d_recheck_20261204.txt`, gồm đối chiếu từng yêu cầu, lệnh/output thật, UTC, base commit và SHA256 nguồn. D06 hoàn thành dựa trên xác nhận TV3 đồng ý của người dùng; không suy ra approval từ test tự động. Chưa có số liệu E không chặn hoàn thành D: D03 chỉ đọc kết quả đã xuất, D05 quy định trả 404 khi chưa có. Gate HTTP Enable/review rollout không thuộc yêu cầu D01–D07.
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest tests/security_lab/test_security_read_api.py tests/security_lab/test_otp_login_integration.py::test_http_verify_session_reads_security_and_logout -q --tb=short
+```
 
 Tệp mã: `backend/app/modules/security_lab/{schemas,repository,service,router}.py` và `backend/app/main.py`. Schema trả trường public rõ ràng; query thừa/lặp bị từ chối. History không xuất raw IP, identifier digest, request UUID hoặc user_id. API lab giới hạn file 1 MiB, rows tối đa 10000, từ chối extra fields/duplicate JSON keys/nonfinite numbers. Contract chi tiết và đường dẫn ba artifact cố định tại [D10 phần API đọc](../architecture/security_api.md#4-api-đọc).
 
@@ -114,7 +122,7 @@ Lệnh hồi quy chạy từ `backend/`:
 .\.venv\Scripts\python.exe -m pytest tests/security_lab/ tests/integration/test_auth_service.py tests/integration/test_auth_http.py tests/test_two_factor_setup.py tests/test_two_factor_verify.py tests/integration/test_two_factor_flow.py -q --tb=short
 ```
 
-Không mở activation gate hoặc thay đổi HTTP verify-otp của TV2. TOTP session trong test được dựng bằng evidence synthetic để kiểm quyền đọc; chưa chứng minh session phát hành qua OTP đăng nhập thật. D06 chờ TV3 review; D07 còn QA tích hợp TV2. Commit/push phần D chưa thực hiện trong lượt kiểm thử này.
+Ở lần nghiệm thu D ngày 03/12, TOTP session được dựng bằng evidence synthetic. Cập nhật 04/12 bên dưới đã kiểm thêm session phát hành từ HTTP OTP-login thật. D06 đã hoàn thành sau xác nhận TV3 đồng ý; gate Enable chưa mở. Mã HTTP verify-otp của TV2 và DDL không bị TV5 sửa. Sau kiểm thử, Git đã ghi nhận mã/evidence TV5 trong commit `22e082a`; base commit/dirty state trong evidence phản ánh thời điểm chạy trước commit này.
 
 Các đoạn bàn giao A/B/C/D ngày 02–03/12 phía trên mô tả trạng thái tại thời điểm nghiệm thu; cập nhật sau merge TV2 bên dưới thay thế các ghi chú còn chờ mã OTP-login. Evidence cũ được giữ nguyên, không sửa hash hoặc kết quả lịch sử.
 
@@ -127,7 +135,9 @@ Base commit sau merge `origin/feature/auth-backend`: `ed24712`. TV2 đã thêm v
 - OTP_SUCCESS chuẩn hóa thành OTP_VERIFIED, không trùng LOGIN_SUCCESS; OTP_FAILED phân loại thành invalid OTP, replay hoặc invalid challenge theo reason. Allowlist trường/tổ hợp và dedup vẫn giữ.
 - Test mới `test_otp_login_integration.py` dùng AuthService/TwoFactorService/SecurityAdapter thật, credential synthetic mã hóa và DB test riêng. Có HTTP verify → me → GET Security → logout bằng session cấp từ OTP thật, thay cho chỉ dựng evidence session trực tiếp.
 
-B10 đã có đủ code TV2 để tích hợp. Gate HTTP Enable vẫn đóng trong lượt đồng bộ này; review rollout trước khi mở. D07 có thêm kiểm chứng session từ OTP thật trong lab; D06 vẫn chờ TV3 review schema. Chưa tạo số liệu thực nghiệm E hoặc tự push thay đổi.
+B10 đã có đủ code TV2 để tích hợp. Gate HTTP Enable vẫn đóng trong lượt đồng bộ này; review rollout trước khi mở. D07 đã kiểm chứng session từ OTP thật trong lab; D06 đã được TV3 đồng ý. Chưa tạo số liệu thực nghiệm E hoặc tự push thay đổi.
+
+**Xác nhận review ngày 04/12/2026:** Người dùng thông báo TV3 đã review và đồng ý schema/API phần D. Ghi nhận D06 hoàn thành; D01–D07 đã hoàn thành trong phạm vi backend/lab theo contract hiện hành. Chưa coi thông báo review là kết quả kiểm thử giao diện frontend hoặc phê duyệt mở gate HTTP Enable.
 
 **Kết quả sau merge: 460 PASS, 1 warning trong 282.68 giây**, gồm 408 case trước đó, 17 case tích hợp mới với adapter TV5/verifier TV4 thật và 35 case OTP flow từ TV2. DB cases chỉ chạy trên secureauth_test trong schema QA cô lập. Các ca mới xác nhận 5 lần sai/account rồi block, 30 challenge lạ/IP rồi block, challenge/adapter mới không reset counter, rollback khi audit lỗi, cạnh tranh cùng challenge chỉ cấp một session và HTTP verify → đọc Security → logout. Warning Starlette/httpx hiện có; không đổi dependency.
 

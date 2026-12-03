@@ -9,7 +9,7 @@
 > Phạm vi lưu trữ: `docs/theory/totp_security.md`
 > Revision 0.2: Đồng bộ Rate Limit scopes theo DEC-AUTH-47/75; phân biệt Rate Limit với Replay state; bổ sung contract mới của TV2, match status trong lab và chênh lệch event taxonomy.
 
-**Tiến độ 03/12/2026:** Limiter PostgreSQL, adapter và audit tối thiểu đã triển khai; 266 test acceptance/regression PASS, xem [bàn giao nhóm B](../experiments/security_lab_report.md#bàn-giao-nhóm-b-ngày-03122026). Các mô tả chưa triển khai bên dưới phản ánh bản thiết kế ban đầu. HTTP verify-login và activation gate còn chờ TV2; chưa có số liệu thực nghiệm đối chứng.
+**Tiến độ 04/12/2026:** Limiter PostgreSQL, adapter và logger đã đồng bộ OTP-login sau merge TV2; hồi quy 460 PASS trên DB test, xem [báo cáo Security Lab](../experiments/security_lab_report.md). HTTP verify-login thật đã được kiểm với adapter TV5 và verifier TV4; gate HTTP Enable vẫn đóng chờ review rollout. Các mô tả thiết kế ban đầu bên dưới không phải kết quả đo thực nghiệm; chưa có số liệu đối chứng phần E.
 
 **Quyết định bổ sung 02/12/2026:** Người dùng đã ủy quyền chốt thiết kế TV5. [D10 v0.2](../architecture/security_api.md#quyết-định-tv5-ngày-02122026) là nguồn hiện hành cho policy, interface, key/IP, event và API; các phương án/chờ xác nhận bên dưới là lịch sử trước quyết định này. Account 5 lần sai/60s, IP bổ sung 30 lần sai/60s, cùng block 60s; ba scope PASSWORD/OTP/ENROLLMENT độc lập, Disable dùng PASSWORD + OTP. D10 đã đóng lựa chọn thiết kế OPEN-SEC-01–07, còn implementation/test/review. OPEN-SEC-08–10 vẫn cần công việc của owner và evidence. Không đánh dấu test PASS từ quyết định thiết kế.
 

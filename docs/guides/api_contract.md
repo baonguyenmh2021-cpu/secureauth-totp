@@ -97,7 +97,7 @@ Enrollment TTL 300s là baseline TV4 V3, chưa được xác nhận trong DEC-AU
 
 ## 7. Security APIs – triển khai TV5 và chờ nghiệm thu
 
-**Tiến độ 04/12/2026:** Đã triển khai 5 GET Security/Lab và đăng ký router trong main.py; **82 case QA độc lập phần D đạt** trên secureauth_test. Schema chi tiết tại [D10 v0.7 phần API đọc](../architecture/security_api.md#4-api-đọc). Sau merge TV2, `/api/auth/verify-otp` đã có luồng thật qua TV4; adapter TV5 đã nhận scope OTP/user_id None và chuẩn hóa audit tương thích. Test mới dùng credential synthetic được mã hóa, verifier/limiter/session thật, có HTTP verify → me → Security history/statistics → logout. Bản schema TV5 vẫn chờ TV3 review; gate HTTP Enable giữ đóng.
+**Tiến độ 04/12/2026:** Đã triển khai 5 GET Security/Lab và đăng ký router trong main.py; **82 case QA độc lập phần D đạt** trên secureauth_test. Schema chi tiết tại [D10 v0.8 phần API đọc](../architecture/security_api.md#4-api-đọc). Sau merge TV2, `/api/auth/verify-otp` đã có luồng thật qua TV4; adapter TV5 đã nhận scope OTP/user_id None và chuẩn hóa audit tương thích. Test mới dùng credential synthetic được mã hóa, verifier/limiter/session thật, có HTTP verify → me → Security history/statistics → logout. TV3 đã review và đồng ý schema/API phần D theo xác nhận người dùng ngày 04/12; gate HTTP Enable giữ đóng.
 
 Hồi quy sau merge đạt **460 PASS, 1 warning trong 282.68 giây**; evidence `evidence/security_lab/group_b_otp_integration.txt`. Đây là kiểm chứng tích hợp trong lab/DB test; không phải kết quả deployment hoặc số liệu đo phần E.
 
@@ -107,12 +107,12 @@ Kết quả ngày 03/12 trước merge TV2: A/B/C/D cùng Auth/2FA đạt **408 
 
 | ID | Method + path | Purpose | Status |
 |---|---|---|---|
-| API-SEC-01 | GET `/api/security/history` | History current user | QA độc lập PASS; chờ review/tích hợp |
-| API-SEC-02 | GET `/api/security/statistics` | Statistics current user | QA độc lập PASS; chờ review/tích hợp |
+| API-SEC-01 | GET `/api/security/history` | History current user | QA lab PASS; TV3 đồng ý schema |
+| API-SEC-02 | GET `/api/security/statistics` | Statistics current user | QA lab PASS; TV3 đồng ý schema |
 | API-SEC-03 | GET `/api/security/rate-limit/status` | Optional limiter state | Optional; requires group approval |
-| API-LAB-01 | GET `/api/lab/results/rate-limit` | Read fixed result | QA fixture PASS; chờ kết quả E |
-| API-LAB-02 | GET `/api/lab/results/clock-drift` | Read fixed result | QA fixture PASS; chờ kết quả E |
-| API-LAB-03 | GET `/api/lab/results/replay` | Read fixed result | QA fixture PASS; chờ kết quả E |
+| API-LAB-01 | GET `/api/lab/results/rate-limit` | Read fixed result | QA fixture PASS; TV3 đồng ý; chờ kết quả E |
+| API-LAB-02 | GET `/api/lab/results/clock-drift` | Read fixed result | QA fixture PASS; TV3 đồng ý; chờ kết quả E |
+| API-LAB-03 | GET `/api/lab/results/replay` | Read fixed result | QA fixture PASS; TV3 đồng ý; chờ kết quả E |
 
 Không có API chạy lab từ Browser, không nhận URL mục tiêu tùy ý. Chưa có kết quả trả 404 `LAB_RESULT_NOT_FOUND`; UI hiển thị “Chưa có dữ liệu”. `source` là `simulation` hoặc `measured`; artifact cần run_id, full commit SHA, UTC time, component và config. Chỉ đọc JSON theo ba tên cố định trong data/experiments; chưa tạo artifact khi chưa có kết quả. Mọi GET yêu cầu full session hợp lệ; chỉ history nhận limit/cursor, query khác hoặc lặp trả 422. Response có Cache-Control:no-store và X-Request-ID do server tạo; file hỏng trả 503 SERVICE_UNAVAILABLE an toàn.
 

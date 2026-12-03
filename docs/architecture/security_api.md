@@ -4,9 +4,13 @@
 |---|---|
 | Mã tài liệu | D10 |
 | Owner | TV5 – Đặng Nhật Thanh |
-| Phiên bản | 0.7 – 04/12/2026 |
+| Phiên bản | 0.8 – 04/12/2026 |
 | Trạng thái | Đã đồng bộ adapter/audit với OTP-login TV2 sau merge; D01–D05 đã QA độc lập; gate Enable giữ đóng |
 | Phối hợp | TV2 Auth, TV4 2FA, TV6 Database, TV3 Frontend |
+
+**Review TV3 ngày 04/12/2026:** Theo xác nhận của người dùng, TV3 đã review và đồng ý schema/API phần D. D06 hoàn thành. Xác nhận này áp dụng contract giao tiếp frontend/backend; không thay thế kiểm thử giao diện frontend, kết quả thực nghiệm E hoặc review mở activation gate.
+
+**Kiểm lại phần D ngày 04/12/2026:** 83 PASS, 1 warning trong 65.48 giây (82 case D + 1 HTTP OTP/session/Security/logout). Đối chiếu D01–D07: đủ yêu cầu backend/lab, không cần sửa mã. Evidence `evidence/security_lab/group_d_recheck_20261204.txt`; chỉ dùng DB test và fixture artifact synthetic. Kết quả đo phần E và rollout gate là công việc riêng.
 
 **QA sau merge 04/12/2026:** 460 PASS, 1 warning trong 282.68 giây trên môi trường DB test (408 trước đó + 17 tích hợp TV2/TV5 thật + 35 OTP flow TV2). Evidence `evidence/security_lab/group_b_otp_integration.txt`. B10 đã đạt tích hợp OTP-login trong lab; gate HTTP Enable vẫn đóng để review rollout. Các số liệu 326/408 trong các mục bàn giao dưới đây là snapshot trước merge.
 
@@ -112,7 +116,7 @@ Lab chỉ đọc ba artifact synthetic cố định; thiếu trả 404 LAB_RESUL
 
 ### Triển khai nhóm D ngày 03/12/2026
 
-Đã thêm 5 GET trong `app/modules/security_lab/router.py` và đăng ký tại `app/main.py`. D01–D05 đã đạt **82 trường hợp kiểm thử độc lập** trên `secureauth_test`; dùng session/tài khoản và artifact synthetic, không gọi DB ứng dụng hoặc tạo kết quả thí nghiệm thật. Schema dưới đây là bản TV5 bàn giao cho TV3, chưa có xác nhận review của TV3/TV2. Session TOTP tổng hợp chỉ kiểm tra authorization/evidence, chưa chứng minh HTTP verify-login thật.
+Đã thêm 5 GET trong `app/modules/security_lab/router.py` và đăng ký tại `app/main.py`. D01–D05 đã đạt **82 trường hợp kiểm thử độc lập** trên `secureauth_test`; dùng session/tài khoản và artifact synthetic, không gọi DB ứng dụng hoặc tạo kết quả thí nghiệm thật. TV3 đã review và đồng ý schema/API phần D theo xác nhận của người dùng ngày 04/12. Bộ D ngày 03/12 dùng session TOTP tổng hợp; cập nhật 04/12 đã bổ sung HTTP verify-login thật rồi dùng session đó đọc history/statistics và logout, trong bộ 460 PASS nêu đầu tài liệu.
 
 Hồi quy chung đạt **408 PASS, 1 warning trong 349.74 giây** (82 D + 326 trước đó). Minh chứng `evidence/security_lab/group_d_security_api.txt` ghi môi trường, command/output và hash nguồn; toàn bộ DB cases dùng secureauth_test trong schema QA cô lập. Warning Starlette/httpx hiện có không làm test thất bại.
 
@@ -165,7 +169,7 @@ UI TV3: 401 yêu cầu đăng nhập lại; 404 lab hiển thị “Chưa có d�
 - [x] Nối startup adapter; tích hợp service Login/Setup/Enable/Disable, kiểm late expiry/audit failure.
 - [x] Triển khai 5 GET Security/Lab, public schema và đăng ký router; cập nhật bản bàn giao TV3.
 - [x] Kiểm thử độc lập D01–D05: 82 case, gồm phân quyền/cursor/thống kê/artifact/error/session/lock wait.
-- [ ] Review schema nhóm D với TV3 và tích hợp session từ OTP đăng nhập thật của TV2.
+- [x] TV3 đã review/đồng ý schema nhóm D theo xác nhận người dùng ngày 04/12; session từ HTTP OTP-login TV2 đã được kiểm trong lab.
 - [x] TV2 đã cung cấp verify-login/challenge consumption/TOTP session; TV5 đã đồng bộ signature và canonical audit, có test tích hợp adapter thật.
 - [ ] Activation gate HTTP Enable vẫn đóng; review rollout/QA trước khi mở. Kiểm proxy deployment khi triển khai.
 - [ ] Xuất ba scenario, evidence thật và báo cáo; review liên module trước merge.

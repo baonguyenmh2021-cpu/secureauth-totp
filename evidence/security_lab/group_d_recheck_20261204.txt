@@ -1,0 +1,48 @@
+TV5 Group D requirements review and acceptance recheck
+Local report date: 04/12/2026 Asia/Saigon
+Recorded UTC: 2026-12-03 18:35:01 UTC
+Base commit: 22e082a8cb1036937ac3676ad4b2d52169639a53
+Working tree: documentation/evidence updates; no implementation change required by this recheck
+Command from backend: .\.venv\Scripts\python.exe -m pytest tests/security_lab/test_security_read_api.py tests/security_lab/test_otp_login_integration.py::test_http_verify_session_reads_security_and_logout -q --tb=short
+Scope: 82 Group D cases + 1 real HTTP OTP session/Security/logout integration case = 83
+Database safety: secureauth_test only, role secureauth_app, private qa_tv5 schemas, target/role/owner checks and guarded cleanup. No application DB access. Artifact fixtures in pytest tmp_path only.
+Requirements reviewed against Nhiem_vu/dsach_nvu.docx Group D TV5-06 and Security API contract D10 v0.8:
+D01 PASS: own-user history, newest-first stable created_at/id cursor, limits and invalid/foreign/deleted boundaries
+D02 PASS: 7-day UTC statistics, defined event/attempt counters, distinct blocked request UUID, no attribution of NULL identities
+D03 PASS: fixed rate-limit/clock-drift/replay GETs reading exported artifacts, valid schema fixtures, no lab execution from HTTP
+D04 PASS: full persisted session checks and cross-user isolation including admin; expired/revoked/challenge/incorrect auth-level rejected; actual lock wait and late-expiry checks
+D05 PASS: missing results return 404 LAB_RESULT_NOT_FOUND; corruption/database faults return sanitized errors
+D06 COMPLETE: required metadata fields and typed schema present; TV3 review/agreement confirmed by user on 04/12/2026 (human confirmation, not an automated test assertion)
+D07 PASS: main.py/OpenAPI registration, read-only artifact endpoints, real TV2/TV4 OTP session reads history/statistics then logout revokes access
+Conclusion: D01-D07 complete in required backend/lab scope. No implementation fixes needed in this review.
+Still separate: Group E measured experiment artifacts; frontend UI acceptance; deployment/proxy rollout and HTTP Enable activation gate review. These are not missing Group D implementation requirements.
+This is a targeted rerun, not a replacement for the prior 460-case post-merge regression. No commit/push performed by this task.
+
+Pytest output:
+........................................................................ [ 86%]
+...........                                                              [100%]
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\Admin\source\AN_TOAN_THONG_TIN\secureauth-totp\backend\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+83 passed, 1 warning in 65.48s (0:01:05)
+
+SHA256 of reviewed implementation, acceptance tests and fixtures:
+9c30118b4fbb01af64e8e90e7ec0830abd66d8fedca94b0820ac39cd23f97a36  backend/app/main.py
+d94a3ab6a97212143cb1a42aa1bb813ff934ac98444e8fe432b0801a477eaf2b  backend/app/modules/security_lab/schemas.py
+9ae1c2aad793693ae969937bfd1fa6ac5be5f402d0d565121c2d54766311e9ee  backend/app/modules/security_lab/repository.py
+2fe5b43b3df9bd9989a6ad98a4e10ae661a667767ba46a7f14aa123778debcf5  backend/app/modules/security_lab/service.py
+b24999e6fdcd21743d61c2abe1a0b5b9d1c073f8f4416aab1fdd769914d0c0b9  backend/app/modules/security_lab/router.py
+b9c8cb38650f93a634ad99c4fd4357a15a7f4ae39bbf93e0942ff2d4ad79ffa7  backend/app/modules/security_lab/defenses/security_logger.py
+ee7623d2c3ca8cba9f566b67b8abb17728251c6aa778f29bfe7ee562569c5eae  backend/app/modules/auth/router.py
+9ff4c908f1c641bd2daffa4885ea6bf9e5dd3c058ba70240a4b7b17e6d4bb571  backend/app/modules/auth/service.py
+c9a046b5443f799bb47cda3afe7a66ef3deb01cfcb048cca8fc32dd97ada9ad0  backend/app/modules/auth/session_service.py
+883fe2f9259d23388ed796e2c0aa3d95da3ecc56770e251a887cd3d9750bc16a  backend/app/modules/auth/challenge_service.py
+7d3ee28162c38345220f58cf904b5cc645ba0edc57fb95c965654223f2418165  backend/app/modules/two_factor/service.py
+9fd0421cfcfad2d20eb5ea4e3267dd750431e061cfa2c0c979db019bb03fb9a7  backend/tests/security_lab/test_security_read_api.py
+6cc5c0195181ea05b79fa433a24d8b90927b4e71c3773629615761c51a967310  backend/tests/security_lab/test_otp_login_integration.py
+2c866b5f0b1e8ccf32de06e939a9148280e34f88045ff9828d2b9648aaec346c  backend/tests/security_lab/conftest.py
+d9cdf94724905d903d7a6e9df977b7c751272ce1660a2a8b9dca6ca495b7b143  backend/tests/security_lab/lab_support.py
+954d5371cd6778f3d81fd2c0726c87a99c10259252691d3a538b420ba7a1ff1d  backend/sql/schema/secureauth_schema_v3_app.sql
