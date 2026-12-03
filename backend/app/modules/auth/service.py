@@ -2,11 +2,11 @@
 
 The service owns a fresh request-scoped transaction. A production TV5 adapter
 must be supplied by trusted server wiring; there is no default allow adapter.
-No HTTP endpoint, cookie handling or OTP verification is implemented here.
+OTP login uses TV4 in the same transaction. No cookie handling here.
 """
 from dataclasses import dataclass, field
 from ipaddress import ip_address
-from typing import Literal, Protocol
+from typing import Literal, Protocol, cast
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -15,10 +15,11 @@ from sqlalchemy.orm import Session
 from app.core.security import hash_password, verify_dummy_password, verify_password
 from app.modules.auth.challenge_service import (
     ChallengeService, IssuedChallenge, lock_user_and_credential,
+    ChallengeExpired, consume_verified_challenge,
 )
 from app.modules.auth.repository import UserRepository
 from app.modules.auth.schemas import (
-    CurrentUserResponse, ErrorCode, LoginRequest, RegisterRequest, RegisterResponse,
+    CurrentUserResponse, ErrorCode, LoginRequest, RegisterRequest, RegisterResponse, VerifyOTPRequest,
 )
 from app.modules.auth.session_service import IssuedSession, SessionService
 
@@ -76,6 +77,21 @@ class AuthSecurityPort(Protocol):
                      reason: str | None = None) -> None: ...
 
 
+class LoginOtpSecurityPort(AuthSecurityPort, Protocol):
+    """Proposed TV5 extension. Acquire OTP account/IP keys before User locks.
+
+    Unknown challenge => user_id=None, IP-only gate/attempt. Never pass or
+    persist a raw challenge token. record_otp shares TV4's OTP scope (extended
+    to nullable user_id for unknown challenges). Never commit or release locks.
+    """
+    def check_otp(self, db: Session, *, user_id: int | None,
+                  context: RequestContext, scope: Literal["OTP"]) -> PasswordGate: ...
+
+    def record_otp(self, db: Session, *, user_id: int | None,
+                   context: RequestContext, scope: Literal["OTP"],
+                   outcome: Literal["SUCCESS", "FAILED", "BLOCKED"]) -> None: ...
+
+
 @dataclass(frozen=True, slots=True)
 class AuthFailure:
     code: ErrorCode
@@ -96,6 +112,15 @@ class PasswordAuthenticated:
 @dataclass(frozen=True, slots=True)
 class OTPRequired:
     challenge: IssuedChallenge = field(repr=False)
+
+
+@dataclass(frozen=True, slots=True)
+class TOTPAuthenticated:
+    user: CurrentUserResponse
+    session: IssuedSession = field(repr=False)
+
+
+VerifyLoginResult = TOTPAuthenticated | AuthFailure
 
 
 RegisterResult = Registered | AuthFailure
@@ -212,3 +237,101 @@ class AuthService:
         security.record_event(db, user_id=user.id, context=context,
                               event_type="LOGIN_SUCCESS", outcome="SUCCESS")
         return PasswordAuthenticated(public, issued)
+
+
+    def verify_otp(self, request: VerifyOTPRequest, context: RequestContext, *,
+                   encryption_key: str | bytes | None,
+                   current_session_token: str | None = None) -> VerifyLoginResult:
+        """Own the transaction. All expected failures commit attempt/audit.
+
+        No runtime test adapter. No success cookie until commit. Local imports
+        avoid a cycle: TV4 imports RequestContext and AuthSecurityPort here.
+        """
+        from app.modules.two_factor.encryption import SecretEncryptionError
+        if self._db.in_transaction():
+            return AuthFailure("SERVICE_UNAVAILABLE")
+        if not isinstance(request, VerifyOTPRequest) or not isinstance(context, RequestContext):
+            return AuthFailure("INTERNAL_SERVER_ERROR")
+        try:
+            with self._db.begin():
+                if (current_session_token is not None
+                    and SessionService(self._db).resolve(current_session_token) is not None):
+                    return AuthFailure("ALREADY_AUTHENTICATED")
+                if (encryption_key is None or self._security is None
+                    or not callable(getattr(self._security, "check_otp", None))
+                    or not callable(getattr(self._security, "record_otp", None))):
+                    return AuthFailure("SERVICE_UNAVAILABLE")
+                result = self._verify_otp_in_transaction(request, context, encryption_key)
+                self._db.flush()
+            return result
+        except (SQLAlchemyError, SecretEncryptionError):
+            return AuthFailure("SERVICE_UNAVAILABLE")
+        except Exception:
+            return AuthFailure("INTERNAL_SERVER_ERROR")
+
+    def _verify_otp_in_transaction(self, request, context, encryption_key) -> VerifyLoginResult:
+        from app.modules.two_factor.service import TwoFactorService
+        from app.modules.two_factor.replay_protection import LoginOtpResult
+        db = self._db
+        security = cast(LoginOtpSecurityPort, self._security)
+        challenges = ChallengeService(db)
+        # Read only to identify limiter keys. Never authorize from this lookup.
+        user_id = challenges.find_user_id(request.challenge_id)
+        gate = security.check_otp(db, user_id=user_id, context=context, scope="OTP")
+        if not isinstance(gate, PasswordGate):
+            raise RuntimeError("invalid OTP security gate")
+
+        def reject(code, reason=None, *, blocked=False, retry=None):
+            outcome = "BLOCKED" if blocked else "FAILED"
+            security.record_otp(db, user_id=user_id, context=context, scope="OTP", outcome=outcome)
+            security.record_event(db, user_id=user_id, context=context,
+                event_type="OTP_BLOCKED" if blocked else "OTP_FAILED",
+                outcome=outcome, reason=reason or code)
+            return AuthFailure(code, retry)
+
+        if not gate.allowed:
+            return reject("RATE_LIMITED", blocked=True, retry=gate.retry_after)
+        if user_id is None:
+            return reject("INVALID_CHALLENGE")
+        # Acquire all state locks outside the success savepoint; retained if
+        # expected late expiry rolls back only the successful mutations.
+        user = self._users.lock_by_id(user_id)
+        if user is None:
+            # Deleted account: don't write a stale foreign key into evidence.
+            user_id = None
+            return reject("INVALID_CHALLENGE")
+        challenge = challenges.lock_active(request.challenge_id, user_id=user_id)
+        if challenge is None:
+            return reject("INVALID_CHALLENGE")
+        try:
+            with db.begin_nested():
+                verified = TwoFactorService(db, encryption_key=encryption_key).verify_login_otp(
+                    user_id=user_id, challenge_token=request.challenge_id, otp=request.otp)
+                if not isinstance(verified, LoginOtpResult):
+                    raise RuntimeError("invalid TV4 result")
+                if verified.status != "VERIFIED":
+                    raise _OtpRejected(verified.status)
+                consume_verified_challenge(db, challenge)
+                issued = SessionService(db).issue_totp_session(user_id=user_id, challenge=challenge)
+                public = CurrentUserResponse(id=str(user.id), username=user.username,
+                    email=user.email, role=user.role, two_factor_enabled=True, auth_level="TOTP")
+                security.record_otp(db, user_id=user_id, context=context, scope="OTP", outcome="SUCCESS")
+                security.record_event(db, user_id=user_id, context=context,
+                                      event_type="OTP_SUCCESS", outcome="SUCCESS")
+                security.record_event(db, user_id=user_id, context=context,
+                                      event_type="LOGIN_SUCCESS", outcome="SUCCESS")
+                db.flush()
+        except ChallengeExpired:
+            return reject("INVALID_CHALLENGE")
+        except _OtpRejected as exc:
+            if exc.status == "INVALID_CHALLENGE":
+                return reject("INVALID_CHALLENGE")
+            if exc.status in {"INVALID_OTP", "REPLAY"}:
+                return reject("INVALID_OTP", "OTP_REPLAY" if exc.status == "REPLAY" else "INVALID_OTP")
+            raise RuntimeError("unknown TV4 result") from None
+        return TOTPAuthenticated(public, issued)
+
+
+class _OtpRejected(RuntimeError):
+    def __init__(self, status: str):
+        self.status = status

@@ -11,6 +11,7 @@ from fastapi.routing import APIRoute
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.core.config import settings
 from app.core.dependencies import (
     DbSession, current_token, get_auth_policy, get_auth_security, request_context,
 )
@@ -21,7 +22,7 @@ from app.modules.auth.schemas import (
     RegisterRequest, RegisterResponse, ValidationErrorResponse, VerifyOTPRequest,
 )
 from app.modules.auth.service import (
-    AuthFailure, AuthSecurityPort, AuthService, OTPRequired, PasswordAuthenticated, Registered,
+    AuthFailure, AuthSecurityPort, AuthService, OTPRequired, PasswordAuthenticated, Registered, TOTPAuthenticated,
 )
 from app.modules.auth.session_service import SessionService
 
@@ -165,12 +166,16 @@ def login(body: LoginRequest, request: Request, response: Response, db: DbSessio
 
 
 @router.post("/verify-otp", response_model=AuthenticatedResponse)
-def verify_otp(body: VerifyOTPRequest, request: Request, db: DbSession):
-    request_context(request)
-    if _active(request, db):
-        return _error(request, "ALREADY_AUTHENTICATED")
-    # No fake OTP acceptance. TV1/TV4/TV5 integration must implement atomic verification.
-    return _error(request, "SERVICE_UNAVAILABLE")
+def verify_otp(body: VerifyOTPRequest, request: Request, response: Response, db: DbSession, security: Security):
+    key = settings.TOTP_ENCRYPTION_KEY
+    result = AuthService(db, security).verify_otp(body, request_context(request),
+        encryption_key=key.get_secret_value() if key is not None else None,
+        current_session_token=current_token(request))
+    if isinstance(result, TOTPAuthenticated):
+        public = AuthenticatedResponse(status="AUTHENTICATED", two_factor_required=False, user=result.user)
+        _cookie(request, response, result.session.token, result.session.expires_at)
+        return public
+    return _failure(request, result)
 
 
 @router.get("/me", response_model=CurrentUserResponse)
