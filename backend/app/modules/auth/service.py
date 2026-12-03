@@ -78,18 +78,22 @@ class AuthSecurityPort(Protocol):
 
 
 class LoginOtpSecurityPort(AuthSecurityPort, Protocol):
-    """Proposed TV5 extension. Acquire OTP account/IP keys before User locks.
+    """TV5 Group A-C contract (b4a3c52). Admission precedes User locks.
 
-    Unknown challenge => user_id=None, IP-only gate/attempt. Never pass or
-    persist a raw challenge token. record_otp shares TV4's OTP scope (extended
-    to nullable user_id for unknown challenges). Never commit or release locks.
+    Unknown challenge uses IP-only admission and record_invalid_challenge.
+    Known owner uses account + IP throughout, even for expired/revoked tokens.
+    Never change admitted keys or expose the raw challenge to the adapter.
+    All operations share the caller transaction; the adapter never commits.
     """
     def check_otp(self, db: Session, *, user_id: int | None,
-                  context: RequestContext, scope: Literal["OTP"]) -> PasswordGate: ...
+                  context: RequestContext) -> PasswordGate: ...
 
-    def record_otp(self, db: Session, *, user_id: int | None,
+    def record_otp(self, db: Session, *, user_id: int,
                    context: RequestContext, scope: Literal["OTP"],
                    outcome: Literal["SUCCESS", "FAILED", "BLOCKED"]) -> None: ...
+
+    def record_invalid_challenge(self, db: Session, *, context: RequestContext,
+                                 outcome: Literal["FAILED", "BLOCKED"]) -> None: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -259,12 +263,13 @@ class AuthService:
                     return AuthFailure("ALREADY_AUTHENTICATED")
                 if (encryption_key is None or self._security is None
                     or not callable(getattr(self._security, "check_otp", None))
-                    or not callable(getattr(self._security, "record_otp", None))):
+                    or not callable(getattr(self._security, "record_otp", None))
+                    or not callable(getattr(self._security, "record_invalid_challenge", None))):
                     return AuthFailure("SERVICE_UNAVAILABLE")
                 result = self._verify_otp_in_transaction(request, context, encryption_key)
                 self._db.flush()
             return result
-        except (SQLAlchemyError, SecretEncryptionError):
+        except (SQLAlchemyError, SecretEncryptionError, _OtpAdmissionLost):
             return AuthFailure("SERVICE_UNAVAILABLE")
         except Exception:
             return AuthFailure("INTERNAL_SERVER_ERROR")
@@ -277,29 +282,44 @@ class AuthService:
         challenges = ChallengeService(db)
         # Read only to identify limiter keys. Never authorize from this lookup.
         user_id = challenges.find_user_id(request.challenge_id)
-        gate = security.check_otp(db, user_id=user_id, context=context, scope="OTP")
+        gate = security.check_otp(db, user_id=user_id, context=context)
         if not isinstance(gate, PasswordGate):
             raise RuntimeError("invalid OTP security gate")
 
         def reject(code, reason=None, *, blocked=False, retry=None):
             outcome = "BLOCKED" if blocked else "FAILED"
-            security.record_otp(db, user_id=user_id, context=context, scope="OTP", outcome=outcome)
+            if user_id is None:
+                security.record_invalid_challenge(db, context=context, outcome=outcome)
+            else:
+                security.record_otp(db, user_id=user_id, context=context,
+                                    scope="OTP", outcome=outcome)
+            if user_id is None or code == "INVALID_CHALLENGE":
+                event_type = "CHALLENGE_REJECTED"
+            elif blocked:
+                event_type = "OTP_BLOCKED"
+            elif reason == "OTP_REPLAY":
+                event_type = "OTP_REPLAY_REJECTED"
+            else:
+                event_type = "OTP_VERIFICATION_FAILED"
             security.record_event(db, user_id=user_id, context=context,
-                event_type="OTP_BLOCKED" if blocked else "OTP_FAILED",
-                outcome=outcome, reason=reason or code)
+                event_type=event_type, outcome=outcome, reason=reason or code)
             return AuthFailure(code, retry)
 
+        # Lock the known owner even on a blocked request, before inserting FK
+        # evidence. The limiter admission stays unchanged for the transaction.
+        user = None
+        if user_id is not None:
+            user = self._users.lock_by_id(user_id)
+            if user is None:
+                # Account disappeared after the non-authorizing lookup. Do not
+                # switch to IP-only admission or insert a stale FK. Roll back.
+                raise _OtpAdmissionLost
         if not gate.allowed:
             return reject("RATE_LIMITED", blocked=True, retry=gate.retry_after)
         if user_id is None:
             return reject("INVALID_CHALLENGE")
-        # Acquire all state locks outside the success savepoint; retained if
-        # expected late expiry rolls back only the successful mutations.
-        user = self._users.lock_by_id(user_id)
-        if user is None:
-            # Deleted account: don't write a stale foreign key into evidence.
-            user_id = None
-            return reject("INVALID_CHALLENGE")
+        assert user is not None
+        # Credential and Challenge locks remain outside the success savepoint.
         challenge = challenges.lock_active(request.challenge_id, user_id=user_id)
         if challenge is None:
             return reject("INVALID_CHALLENGE")
@@ -317,8 +337,6 @@ class AuthService:
                     email=user.email, role=user.role, two_factor_enabled=True, auth_level="TOTP")
                 security.record_otp(db, user_id=user_id, context=context, scope="OTP", outcome="SUCCESS")
                 security.record_event(db, user_id=user_id, context=context,
-                                      event_type="OTP_SUCCESS", outcome="SUCCESS")
-                security.record_event(db, user_id=user_id, context=context,
                                       event_type="LOGIN_SUCCESS", outcome="SUCCESS")
                 db.flush()
         except ChallengeExpired:
@@ -335,3 +353,7 @@ class AuthService:
 class _OtpRejected(RuntimeError):
     def __init__(self, status: str):
         self.status = status
+
+
+class _OtpAdmissionLost(RuntimeError):
+    """Known owner disappeared after limiter admission; roll back root transaction."""

@@ -120,20 +120,28 @@ from tests.test_two_factor_verify import prepare_otp, wrong_otp
 
 class OtpSecurityDouble(SetupSecurityDouble):
     """Real QA evidence writes, no actual limiter; scope only OTP here."""
-    def __init__(self, *, blocked=False, fail_event=None):
+    def __init__(self, *, blocked=False, fail_event=None, fail_attempt=False):
         super().__init__()
         self.otp_blocked = blocked
         self.fail_event = fail_event
+        self.fail_attempt = fail_attempt
         self.gate_users = []
 
-    def check_otp(self, db, *, user_id, context, scope):
-        assert scope == "OTP"
+    def check_otp(self, db, *, user_id, context):
         self.gate_users.append(user_id)
         return PasswordGate(False, 60) if self.otp_blocked else PasswordGate(True)
 
     def record_otp(self, db, *, user_id, context, scope, outcome):
-        assert scope == "OTP"
+        assert scope == "OTP" and type(user_id) is int and user_id > 0
         db.add(LoginAttempt(user_id=user_id, attempt_type=scope, outcome=outcome,
+                            ip_address=context.ip_address, request_id=context.request_id))
+        db.flush()
+        if self.fail_attempt:
+            raise SQLAlchemyError("QA forced attempt failure")
+
+    def record_invalid_challenge(self, db, *, context, outcome):
+        assert outcome in {"FAILED", "BLOCKED"}
+        db.add(LoginAttempt(user_id=None, attempt_type="OTP", outcome=outcome,
                             ip_address=context.ip_address, request_id=context.request_id))
         db.flush()
 
@@ -148,13 +156,13 @@ def ctx():
     return RequestContext(uuid4(), "127.0.0.1")
 
 
-def case(db, key, monkeypatch):
+def case(db, key, monkeypatch, security=None):
     uid, _, secret = account(db, key, "ENABLED")
     # Exercise TV2 password login for the OTP Challenge, not a fabricated token.
     from app.database.models import User
     name = db.get(User, uid).username
     db.commit()
-    login = AuthService(db, OtpSecurityDouble()).login(LoginRequest(username=name, password=PASSWORD), ctx())
+    login = AuthService(db, security if security is not None else OtpSecurityDouble()).login(LoginRequest(username=name, password=PASSWORD), ctx())
     assert isinstance(login, OTPRequired)
     otp, step, now = prepare_otp(db, uid, secret, monkeypatch)
     db.commit()
@@ -197,7 +205,7 @@ def test_real_otp_transaction(db, key, monkeypatch):
     assert row.auth_challenge_id == c.id and row.user_id == uid
     assert row.expires_at - row.created_at == timedelta(hours=8)
     assert count_sessions(db, issued) == 1 and attempt(db, context).outcome == "SUCCESS"
-    assert events(db, context) == {"OTP_SUCCESS": None, "LOGIN_SUCCESS": None}
+    assert events(db, context) == {"LOGIN_SUCCESS": None}
     assert SessionService(db).resolve(result.session.token).auth_level == "TOTP"
     db.commit()
     again = ctx()
@@ -226,14 +234,17 @@ def test_otp_business_failure_commits_audit(db, key, monkeypatch, mode):
     assert sec.gate_users == [None if mode == "unknown" else uid]
     assert_no_success(db, uid, issued, prior)
     assert attempt(db, context).outcome == ("BLOCKED" if mode == "blocked" else "FAILED")
-    assert events(db, context) == {"OTP_BLOCKED" if mode == "blocked" else "OTP_FAILED": "OTP_REPLAY" if mode == "replay" else code}
+    event_type = {"blocked": "OTP_BLOCKED", "wrong": "OTP_VERIFICATION_FAILED",
+                  "replay": "OTP_REPLAY_REJECTED"}.get(mode, "CHALLENGE_REJECTED")
+    assert events(db, context) == {event_type: "OTP_REPLAY" if mode == "replay" else code}
 
 
-@pytest.mark.parametrize("mode", ["no_adapter", "old_adapter", "missing_key", "wrong_key", "bad_gate", "audit_otp", "audit_login"])
+@pytest.mark.parametrize("mode", ["no_adapter", "old_adapter", "missing_key", "wrong_key", "bad_gate", "attempt_write", "audit_login"])
 def test_otp_system_failure_rollback(db, key, monkeypatch, mode):
     uid, issued, _, otp, _, _ = case(db, key, monkeypatch)
     context = ctx()
-    sec = OtpSecurityDouble(fail_event={"audit_otp":"OTP_SUCCESS", "audit_login":"LOGIN_SUCCESS"}.get(mode))
+    sec = OtpSecurityDouble(fail_event="LOGIN_SUCCESS" if mode == "audit_login" else None,
+                            fail_attempt=mode == "attempt_write")
     if mode == "no_adapter": sec = None
     elif mode == "old_adapter": sec = SetupSecurityDouble()
     elif mode == "missing_key": key = None
@@ -293,12 +304,14 @@ def test_unknown_challenge_ip_gate_blocks(db, key):
     assert sec.gate_users == [None]
     row = attempt(db, context)
     assert row.user_id is None and row.outcome == "BLOCKED"
+    assert events(db, context) == {"CHALLENGE_REJECTED": "RATE_LIMITED"}
 
 
 from tests.integration.test_concurrency import qa, set_path, make_user  # noqa: F401
 
 
-def test_concurrent_same_challenge_only_one_session(qa, key, monkeypatch):
+@pytest.mark.parametrize("real_adapter", [False, True])
+def test_concurrent_same_challenge_only_one_session(qa, key, monkeypatch, real_adapter):
     """Two independent PostgreSQL transactions; actual TV2 + TV4, QA adapter only."""
     from concurrent.futures import ThreadPoolExecutor
     from threading import Barrier
@@ -339,13 +352,14 @@ def test_concurrent_same_challenge_only_one_session(qa, key, monkeypatch):
     step, otp = next((n, generate_hotp(raw, n)) for n in (base, base-1, base+1)
                      if match_totp_step(raw, generate_hotp(raw, n), now.timestamp(), window=1) == n)
     barrier = Barrier(2, timeout=8)
+    security = real_security() if real_adapter else OtpSecurityDouble()
 
     def worker():
         with engine.connect() as conn:
             configure(conn)
             with Session(bind=conn, autoflush=False, expire_on_commit=False) as db:
                 barrier.wait()
-                return run(db, key, issued.token, otp, OtpSecurityDouble(), ctx())
+                return run(db, key, issued.token, otp, security, ctx())
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         a, b = pool.submit(worker), pool.submit(worker)
@@ -360,3 +374,170 @@ def test_concurrent_same_challenge_only_one_session(qa, key, monkeypatch):
                            {"uid": uid}) == step
         assert conn.scalar(text("SELECT consumed_at FROM auth_challenges WHERE id=:id"),
                            {"id": issued.challenge_id}) is not None
+
+
+# B10: production adapter, isolated PostgreSQL only. No runtime gate changes.
+def real_security(**kwargs):
+    from app.modules.security_lab.service import SecurityAdapter
+    return SecurityAdapter(b"B10-isolated-QA-key-not-for-prod", **kwargs)
+
+
+def otp_states(db):
+    from app.database.models import RateLimitState
+    return {r.scope_key: (r.failed_count, r.blocked_until) for r in db.scalars(
+        select(RateLimitState).where(RateLimitState.scope == "OTP"))}
+
+
+@pytest.mark.parametrize("mode", ["success", "wrong", "replay", "expired", "revoked", "unknown"])
+def test_b10_real_adapter_contract(db, key, monkeypatch, mode):
+    sec = real_security()
+    uid, issued, secret, otp, step, now = case(db, key, monkeypatch, security=sec)
+    token, prior = issued.token, 0
+    if mode == "wrong":
+        otp = wrong_otp(secret, now)
+    elif mode == "replay":
+        credential(db, uid).last_used_time_step = prior = step
+    elif mode == "expired":
+        row = db.get(AuthChallenge, issued.challenge_id)
+        row.created_at, row.expires_at = now - timedelta(minutes=3), now - timedelta(minutes=1)
+    elif mode == "revoked":
+        db.get(AuthChallenge, issued.challenge_id).revoked_at = now
+    elif mode == "unknown":
+        token = generate_secure_token()
+    db.commit()
+    context = ctx()
+    result = run(db, key, token, otp, sec, context)
+    expected_events = {
+        "success": {"LOGIN_SUCCESS": None}, "wrong": {"OTP_VERIFICATION_FAILED": "INVALID_OTP"},
+        "replay": {"OTP_REPLAY_REJECTED": "OTP_REPLAY"},
+    }
+    assert events(db, context) == expected_events.get(mode, {"CHALLENGE_REJECTED": "INVALID_CHALLENGE"})
+    record = attempt(db, context)
+    assert record.user_id == (None if mode == "unknown" else uid)
+    states = otp_states(db)
+    if mode == "success":
+        assert isinstance(result, TOTPAuthenticated)
+        assert record.outcome == "SUCCESS" and count_sessions(db, issued) == 1
+        assert credential(db, uid).last_used_time_step == step
+        assert states[f"user:{uid}"][0] == states["ip:127.0.0.1"][0] == 0
+    else:
+        assert result == AuthFailure("INVALID_OTP" if mode in {"wrong", "replay"} else "INVALID_CHALLENGE")
+        assert record.outcome == "FAILED"
+        assert_no_success(db, uid, issued, prior)
+        assert states["ip:127.0.0.1"][0] == 1
+        if mode == "unknown":
+            assert set(states) == {"ip:127.0.0.1"}
+        else:
+            assert states[f"user:{uid}"][0] == 1
+
+
+def test_b10_real_rate_limit_and_cooldown(db, key, monkeypatch):
+    # Fake only the limiter clock; challenge/OTP remain in their valid window.
+    clock = [database_now(db)]
+    db.commit()
+    sec = real_security(clock=lambda _: clock[0])
+    uid, issued, secret, otp, step, now = case(db, key, monkeypatch, security=sec)
+    invalid = wrong_otp(secret, now)
+    for _ in range(5):
+        assert run(db, key, issued.token, invalid, sec, ctx()) == AuthFailure("INVALID_OTP")
+    context = ctx()
+    assert run(db, key, issued.token, otp, sec, context) == AuthFailure("RATE_LIMITED", 60)
+    assert events(db, context) == {"OTP_BLOCKED": "RATE_LIMITED"}
+    assert_no_success(db, uid, issued)
+    before = otp_states(db)
+    assert before[f"user:{uid}"][0] == before["ip:127.0.0.1"][0] == 5
+    db.commit()
+    clock[0] += timedelta(seconds=60)
+    assert isinstance(run(db, key, issued.token, otp, sec, ctx()), TOTPAuthenticated)
+    assert otp_states(db)[f"user:{uid}"][0] == 0
+
+
+def test_b10_real_unknown_ip_block(db, key):
+    from app.modules.security_lab.schemas import RateLimitPolicy
+    # Short test-only policy exercises IP-only path; production defaults unchanged.
+    sec = real_security(policy=RateLimitPolicy(ip_failures=2))
+    for _ in range(2):
+        assert run(db, key, generate_secure_token(), "012345", sec, ctx()) == AuthFailure("INVALID_CHALLENGE")
+    context = ctx()
+    result = run(db, key, generate_secure_token(), "012345", sec, context)
+    assert isinstance(result, AuthFailure) and result.code == "RATE_LIMITED" and 1 <= result.retry_after <= 60
+    assert events(db, context) == {"CHALLENGE_REJECTED": "RATE_LIMITED"}
+    assert attempt(db, context).user_id is None and attempt(db, context).outcome == "BLOCKED"
+    assert set(otp_states(db)) == {"ip:127.0.0.1"}
+    assert otp_states(db)["ip:127.0.0.1"][0] == 2
+
+
+@pytest.mark.parametrize("mode", ["audit", "late_expiry", "owner_lost"])
+def test_b10_real_adapter_rollback(db, key, monkeypatch, mode):
+    sec = real_security()
+    uid, issued, _, otp, _, _ = case(db, key, monkeypatch, security=sec)
+    context = ctx()
+    if mode == "audit":
+        original = sec.record_event
+        def fail(*args, **kwargs):
+            original(*args, **kwargs)
+            raise SQLAlchemyError("QA injected after real audit write")
+        monkeypatch.setattr(sec, "record_event", fail)
+    elif mode == "late_expiry":
+        def expire(*args, **kwargs):
+            assert credential(db, uid).last_used_time_step > 0
+            raise ChallengeExpired("QA expiry after TV4 step")
+        monkeypatch.setattr("app.modules.auth.service.consume_verified_challenge", expire)
+    else:
+        # Simulate a stale owner lookup without deleting real application data.
+        monkeypatch.setattr("app.modules.auth.repository.UserRepository.lock_by_id", lambda *a, **kw: None)
+    result = run(db, key, issued.token, otp, sec, context)
+    assert_no_success(db, uid, issued)
+    if mode == "late_expiry":
+        assert result == AuthFailure("INVALID_CHALLENGE")
+        assert events(db, context) == {"CHALLENGE_REJECTED": "INVALID_CHALLENGE"}
+        assert otp_states(db)[f"user:{uid}"][0] == 1
+    else:
+        assert result == AuthFailure("SERVICE_UNAVAILABLE")
+        assert attempt(db, context) is None and events(db, context) == {} and otp_states(db) == {}
+
+
+def test_b10_real_http_full_lifecycle(db, key, monkeypatch):
+    from app.modules.two_factor.router import router as mfa_router
+    from app.modules.two_factor.encryption import decrypt_secret
+    from app.modules.two_factor.secret_manager import decode_secret
+    from app.modules.totp import calculate_time_step, generate_hotp
+    sec = real_security()
+    app = make_app(monkeypatch, db)
+    app.include_router(mfa_router)
+    app.state.auth_security = sec
+    monkeypatch.setattr(settings, "TOTP_ENCRYPTION_KEY", SecretStr(key.decode()))
+    # Only this isolated QA app is allowed to activate. Production remains gated.
+    app.state.two_factor_activation_ready = True
+    name = "qa_" + uuid4().hex
+    with TestClient(app, base_url="http://localhost:8000", client=("127.0.0.1", 50000)) as client:
+        def post(path, payload):
+            return client.post(path, json=payload, headers=HEADERS)
+        registered = post("/api/auth/register", {"username": name, "email": name + "@example.com", "password": PASSWORD})
+        assert registered.status_code == 201, registered.status_code
+        uid = int(registered.json()["id"])
+        login = post("/api/auth/login", {"username": name, "password": PASSWORD})
+        assert login.status_code == 200 and login.json()["user"]["auth_level"] == "PASSWORD"
+        setup = post("/api/2fa/setup", {"password": PASSWORD})
+        assert setup.status_code == 200 and setup.json()["status"] == "PENDING"
+        secret = decrypt_secret(credential(db, uid).encrypted_secret, key)
+        otp, used_step, now = prepare_otp(db, uid, secret, monkeypatch)
+        db.commit()
+        enabled = post("/api/2fa/enable", {"password": PASSWORD, "otp": otp})
+        assert enabled.status_code == 200 and enabled.json()["status"] == "ENABLED"
+        assert client.get("/api/auth/me").status_code == 401
+        challenge = post("/api/auth/login", {"username": name, "password": PASSWORD})
+        assert challenge.status_code == 200 and challenge.json()["status"] == "OTP_REQUIRED"
+        # Advance only TV4's QA clock. No OS clock changes or sleep.
+        future = max(now, database_now(db)) + timedelta(seconds=60)
+        db.commit()
+        monkeypatch.setattr("app.modules.two_factor.service.database_now", lambda _: future)
+        raw = decode_secret(secret)
+        base = calculate_time_step(future.timestamp())
+        fresh = next(generate_hotp(raw, n) for n in (base, base-1, base+1)
+                     if n > used_step and match_totp_step(raw, generate_hotp(raw, n), future.timestamp(), window=1) == n)
+        verified = post(PATH, {"challenge_id": challenge.json()["challenge_id"], "otp": fresh})
+        assert verified.status_code == 200 and verified.json()["user"]["auth_level"] == "TOTP"
+        assert client.get("/api/auth/me").json()["id"] == str(uid)
+        assert post("/api/auth/logout", {}).status_code == 204
+        assert client.get("/api/auth/me").status_code == 401
