@@ -123,3 +123,24 @@ class ChallengeService:
         if row.consumed_at is not None or row.revoked_at is not None or not row.created_at <= now < row.expires_at:
             return None
         return row
+
+
+class ChallengeExpired(AuthStateError):
+    """Expected late expiry; outer success savepoint must be rolled back."""
+
+
+def consume_verified_challenge(db: Session, row: AuthChallenge) -> datetime:
+    """Caller holds User/Credential/Challenge locks and TV4 verified OTP.
+
+    Never call independently of the enclosing success savepoint. This is an
+    internal persistence primitive, not proof of OTP verification by itself.
+    """
+    if not db.in_transaction():
+        raise AuthStateError("challenge consumption requires transaction")
+    now = database_now(db)
+    if (row.purpose != "LOGIN_OTP" or row.consumed_at is not None
+        or row.revoked_at is not None or not row.created_at <= now < row.expires_at):
+        raise ChallengeExpired("challenge no longer active")
+    row.consumed_at = now
+    db.flush()
+    return now
