@@ -1,7 +1,7 @@
 """PostgreSQL primitives. Caller owns the transaction and Session."""
 import re
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, tuple_, union_all
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -68,3 +68,47 @@ def prune_security_records(db, *, cutoff, batch_size, dry_run):
             deleted = db.scalars(delete(model).where(model.id.in_(ids)).returning(model.id)).all()
             counts[name] = len(deleted)
     return counts
+
+
+def history_page(db, *, user_id, limit, boundary=None):
+    """Select only public fields plus the internal keyset boundary ID."""
+    query = select(SecurityLog.id, SecurityLog.event_type, SecurityLog.created_at,
+                   SecurityLog.outcome, SecurityLog.reason).where(SecurityLog.user_id == user_id)
+    if boundary is not None:
+        query = query.where(tuple_(SecurityLog.created_at, SecurityLog.id) < tuple_(*boundary))
+    return db.execute(query.order_by(SecurityLog.created_at.desc(), SecurityLog.id.desc())
+                      .limit(limit + 1)).all()
+
+
+def history_boundary_exists(db, *, user_id, timestamp, row_id):
+    # A cursor is valid only for a retained event owned by the current user.
+    return db.scalar(select(SecurityLog.id).where(
+        SecurityLog.id == row_id, SecurityLog.user_id == user_id,
+        SecurityLog.created_at == timestamp)) is not None
+
+
+def security_statistics(db, *, user_id, start, end):
+    """One SQL statement gives all four counts a shared READ COMMITTED snapshot."""
+    event_filter = (SecurityLog.user_id == user_id, SecurityLog.created_at >= start,
+                    SecurityLog.created_at < end)
+    attempt_filter = (LoginAttempt.user_id == user_id, LoginAttempt.attempted_at >= start,
+                      LoginAttempt.attempted_at < end)
+    events = select(
+        func.count().filter(SecurityLog.event_type == "LOGIN_SUCCESS",
+                            SecurityLog.outcome == "SUCCESS").label("login_success")
+    ).where(*event_filter).scalar_subquery()
+    failures = select(
+        func.count().filter(LoginAttempt.attempt_type == "PASSWORD",
+                            LoginAttempt.outcome == "FAILED").label("login_failed"),
+        func.count().filter(LoginAttempt.attempt_type == "OTP",
+                            LoginAttempt.outcome == "FAILED").label("otp_failed"),
+    ).where(*attempt_filter).subquery()
+    blocked = union_all(
+        select(SecurityLog.request_id.label("request_id")).where(
+            *event_filter, SecurityLog.outcome == "BLOCKED", SecurityLog.request_id.is_not(None)),
+        select(LoginAttempt.request_id.label("request_id")).where(
+            *attempt_filter, LoginAttempt.outcome == "BLOCKED"),
+    ).subquery()
+    blocked_count = select(func.count(func.distinct(blocked.c.request_id))).scalar_subquery()
+    return db.execute(select(events.label("login_success"), failures.c.login_failed,
+                             failures.c.otp_failed, blocked_count.label("rate_limited"))).one()._mapping

@@ -1,0 +1,40 @@
+TV5 Group B acceptance recheck for updated Group B handover document
+Local date: 04/12/2026 Asia/Saigon
+Recorded UTC: 2026-12-03 17:34:40 UTC
+Base commit: 22e082a8cb1036937ac3676ad4b2d52169639a53
+Working tree: documentation updates; no implementation changes in this recheck
+Command from backend: .\.venv\Scripts\python.exe -m pytest tests/security_lab/test_rate_limiter.py tests/security_lab/test_auth_security.py tests/security_lab/test_otp_login_integration.py -q --tb=short
+Scope: 28 limiter + 10 Auth/2FA adapter + 17 real OTP login integration cases = 55
+Database: secureauth_test only, role secureauth_app, private generated qa_tv5 schemas with guarded cleanup
+No application DB access, no real credentials, no activation gate changes
+This targeted rerun complements the existing 460-case post-merge regression; it is not a new full regression run
+Purpose: update Nhiem_vu/TV5_nhom_B.docx to record B10 completion in backend/lab
+
+Pytest output:
+.......................................................                  [100%]
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\Admin\source\AN_TOAN_THONG_TIN\secureauth-totp\backend\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+55 passed, 1 warning in 151.26s (0:02:31)
+
+SHA256 of current Group B sources, acceptance tests and fixtures:
+9c30118b4fbb01af64e8e90e7ec0830abd66d8fedca94b0820ac39cd23f97a36  backend/app/main.py
+d94a3ab6a97212143cb1a42aa1bb813ff934ac98444e8fe432b0801a477eaf2b  backend/app/modules/security_lab/schemas.py
+2fe5b43b3df9bd9989a6ad98a4e10ae661a667767ba46a7f14aa123778debcf5  backend/app/modules/security_lab/service.py
+9ae1c2aad793693ae969937bfd1fa6ac5be5f402d0d565121c2d54766311e9ee  backend/app/modules/security_lab/repository.py
+e7b5ae076a6c6af2b6f0e9988deda0fb652aa1625339f7393eee24d4a811d030  backend/app/modules/security_lab/defenses/rate_limiter.py
+b9c8cb38650f93a634ad99c4fd4357a15a7f4ae39bbf93e0942ff2d4ad79ffa7  backend/app/modules/security_lab/defenses/security_logger.py
+9ff4c908f1c641bd2daffa4885ea6bf9e5dd3c058ba70240a4b7b17e6d4bb571  backend/app/modules/auth/service.py
+ee7623d2c3ca8cba9f566b67b8abb17728251c6aa778f29bfe7ee562569c5eae  backend/app/modules/auth/router.py
+c9a046b5443f799bb47cda3afe7a66ef3deb01cfcb048cca8fc32dd97ada9ad0  backend/app/modules/auth/session_service.py
+883fe2f9259d23388ed796e2c0aa3d95da3ecc56770e251a887cd3d9750bc16a  backend/app/modules/auth/challenge_service.py
+7d3ee28162c38345220f58cf904b5cc645ba0edc57fb95c965654223f2418165  backend/app/modules/two_factor/service.py
+f83b9fa7339e33d3465474e00570ae408f7494c371a7b68caf49b16193acaab6  backend/tests/security_lab/test_rate_limiter.py
+7781799edfb9002ad2763b4b96efbc61fda566e7a17ffc932a43ecaf05efd5f3  backend/tests/security_lab/test_auth_security.py
+6cc5c0195181ea05b79fa433a24d8b90927b4e71c3773629615761c51a967310  backend/tests/security_lab/test_otp_login_integration.py
+2c866b5f0b1e8ccf32de06e939a9148280e34f88045ff9828d2b9648aaec346c  backend/tests/security_lab/conftest.py
+d9cdf94724905d903d7a6e9df977b7c751272ce1660a2a8b9dca6ca495b7b143  backend/tests/security_lab/lab_support.py
+954d5371cd6778f3d81fd2c0726c87a99c10259252691d3a538b420ba7a1ff1d  backend/sql/schema/secureauth_schema_v3_app.sql
