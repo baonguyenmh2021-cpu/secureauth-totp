@@ -94,3 +94,62 @@
 | ID | File:dòng | Mức độ (Blocker/Major/Minor) | Mô tả | Yêu cầu xử lý | Commit sửa | Retest |
 |---|---|---|---|---|---|---|
 | — | — | — | *(Chưa có finding)* | — | — | — |
+
+## Independent technical review - 2026-12-04
+
+### Review identification
+
+- Review ID: RV-TV1-01
+- Reviewer role: TV2 / Authentication Backend
+- Original TV1 commit: b9704f5
+- Review fix commit: 1e5d304
+- Integrated test commit: be657b8
+- Develop baseline: 6f90744
+- Review date: 2026-12-04
+- Review method: source inspection with AI assistance,
+  independent local testing, integration regression.
+
+### Review finding
+
+- Finding ID: RV-TV1-F01
+- Severity: Low
+- Description: TOTPMatchResult accepted invalid status values.
+- Resolution: validate status as TOTPMatchStatus.
+- Regression coverage: six additional invalid-status cases.
+- Status: RESOLVED.
+
+### Independent test results
+
+| Test suite | Result | Duration |
+|---|---:|---:|
+| Original TV1 core | 182 passed | 0.98 s |
+| TV1 core after finding fix | 188 passed | 0.45 s |
+| TV4 compatibility | 263 passed | 10.39 s |
+| Integrated test collection | 982 collected | 2.66 s |
+| Full backend regression | 982 passed | 117.46 s |
+
+Full regression: 1 warning, no failed tests reported.
+
+### Technical acceptance
+
+- HOTP and TOTP core: PASS.
+- Typed match result: PASS.
+- Ambiguous match rejection: PASS.
+- Backward compatibility: PASS.
+- RV-TV1-F01: RESOLVED.
+- Integrated backend regression: PASS.
+- Git diff check: PASS.
+
+### Remaining integration obligations
+
+- TV4 must adopt the new typed match interface.
+- DR-05 remains open at the system integration level.
+- TV5 changes not yet merged into develop are outside
+  this regression baseline.
+- HTTP activation readiness and manual authenticator
+  demonstration remain separate acceptance tasks.
+
+Technical recommendation: APPROVE FOR MERGE.
+
+Formal human approval, TV1 acknowledgement and PR merge
+remain pending.
