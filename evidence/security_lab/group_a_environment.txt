@@ -1,0 +1,39 @@
+TV5 Group A environment acceptance
+UTC: 2026-12-02T16:49:35Z
+Base commit: 746f08faa52250ce75cbcf2478f5032e4f2c04da
+Working tree: dirty; includes uncommitted Group A fixtures
+Command: .\.venv\Scripts\python.exe -m pytest tests/security_lab/test_lab_environment.py -v --tb=short
+Target: secureauth_test; private qa_tv5 schema per DB test
+
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\Admin\source\AN_TOAN_THONG_TIN\secureauth-totp\backend\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: C:\Users\Admin\source\AN_TOAN_THONG_TIN\secureauth-totp\backend
+plugins: anyio-4.16.0
+collecting ... collected 16 items
+
+tests/security_lab/test_lab_environment.py::test_fake_clock_advances_across_step_without_touching_system_clock PASSED [  6%]
+tests/security_lab/test_lab_environment.py::test_clock_rejects_invalid_advances[-1] PASSED [ 12%]
+tests/security_lab/test_lab_environment.py::test_clock_rejects_invalid_advances[nan] PASSED [ 18%]
+tests/security_lab/test_lab_environment.py::test_clock_rejects_invalid_advances[inf] PASSED [ 25%]
+tests/security_lab/test_lab_environment.py::test_clock_rejects_invalid_advances[True] PASSED [ 31%]
+tests/security_lab/test_lab_environment.py::test_clock_rejects_naive_datetime PASSED [ 37%]
+tests/security_lab/test_lab_environment.py::test_reject_wrong_database_before_connection[secureauth_app-secureauth_app] PASSED [ 43%]
+tests/security_lab/test_lab_environment.py::test_reject_wrong_database_before_connection[secureauth_test-secureauth_test] PASSED [ 50%]
+tests/security_lab/test_lab_environment.py::test_reject_wrong_database_before_connection[secureauth_app-postgres] PASSED [ 56%]
+tests/security_lab/test_lab_environment.py::test_reject_wrong_database_before_connection[secureauth_dev-secureauth_dev] PASSED [ 62%]
+tests/security_lab/test_lab_environment.py::test_reject_unowned_or_injected_schema[public] PASSED [ 68%]
+tests/security_lab/test_lab_environment.py::test_reject_unowned_or_injected_schema[qa_tv5_] PASSED [ 75%]
+tests/security_lab/test_lab_environment.py::test_reject_unowned_or_injected_schema[qa_tv5_x"; DROP SCHEMA public;--] PASSED [ 81%]
+tests/security_lab/test_lab_environment.py::test_schema_body_redirects_all_public_objects PASSED [ 87%]
+tests/security_lab/test_lab_environment.py::test_lab_schema_and_independent_sessions PASSED [ 93%]
+tests/security_lab/test_lab_environment.py::test_new_lab_schema_starts_empty PASSED [100%]
+
+============================= 16 passed in 3.29s ==============================
+
+SHA256 of tested fixtures and canonical DDL:
+37bfc1f82eda90a1cf8801369321ccb746714fa9424367554af40216d4a95b07  backend/tests/security_lab/__init__.py
+2c866b5f0b1e8ccf32de06e939a9148280e34f88045ff9828d2b9648aaec346c  backend/tests/security_lab/conftest.py
+d9cdf94724905d903d7a6e9df977b7c751272ce1660a2a8b9dca6ca495b7b143  backend/tests/security_lab/lab_support.py
+ebfc50594ee5a1dbde775a83acae414d2045c55ac5abb909f23c932426a625b7  backend/tests/security_lab/test_lab_environment.py
+954d5371cd6778f3d81fd2c0726c87a99c10259252691d3a538b420ba7a1ff1d  backend/sql/schema/secureauth_schema_v3_app.sql

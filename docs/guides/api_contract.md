@@ -1,0 +1,141 @@
+# System API Contract – Consolidated
+
+| Thuộc tính | Giá trị |
+|---|---|
+| Mã tài liệu | D25 |
+| Owner | TV2 (Auth), TV4 (2FA), TV5 (Security), TV6 (integration), TV3 (consumer) |
+| Phiên bản | 0.1 – 30/11/2026 |
+| Trạng thái | **DRAFT – Auth contract TV2 confirmed; TV4/TV5 APIs pending owner sign-off** |
+
+## 1. Mục đích
+
+D25 gom contract HTTP toàn hệ thống để Frontend và Backend modules dùng chung. D04 là nguồn chi tiết năm Auth APIs; D09/D10 là target TV4/TV5 chưa đóng. D25 không tạo API mới và không thay thế tài liệu owner.
+
+## 2. Transport conventions
+
+- Prefix API `/api`.
+- Request/response JSON, trừ Logout 204 không body.
+- Frontend gọi relative `/api` qua Vite proxy trong development.
+- Production ưu tiên HTTPS và same-origin; deployment topology chưa chốt.
+- POST theo Auth contract: `Content-Type: application/json`, `X-CSRF-Guard: 1`, Origin thuộc exact allowlist.
+- Guard order: CSRF/Origin 403 trước media type 415; schema 422 sau; active session 409 theo DEC-AUTH-65/72.
+- `Cache-Control: no-store` cho response nhạy cảm như Challenge/QR/session-sensitive responses.
+- `X-Request-ID` UUID do Server tạo; không coi client-provided ID là tin cậy.
+- Không echo password, OTP, Secret, token, raw validation body hoặc stack trace.
+
+## 3. Authentication APIs – TV2 contract
+
+| ID | Method + path | Request | Success | Error chính |
+|---|---|---|---|---|
+| API-AUTH-01 | POST `/api/auth/register` | `{username,email,password}` | 201 `{id,username,email}`; không auto-login | 403, 415, 422, 409 ACCOUNT_CONFLICT, 429, 503 |
+| API-AUTH-02 | POST `/api/auth/login` | `{username,password}` | 200 AUTHENTICATED + Cookie khi PASSWORD; hoặc OTP_REQUIRED + challenge_id/expires_in | 401 INVALID_CREDENTIALS, 409 ALREADY_AUTHENTICATED, 429, 503 |
+| API-AUTH-03 | POST `/api/auth/verify-otp` | `{challenge_id,otp}` | 200 AUTHENTICATED + Cookie TOTP | 401 INVALID_OTP / INVALID_CHALLENGE, 409, 429, 503 |
+| API-AUTH-04 | GET `/api/auth/me` | Cookie | 200 CurrentUserResponse | 401 UNAUTHENTICATED, 503 |
+| API-AUTH-05 | POST `/api/auth/logout` | `{}` + cookie nếu có | 204 no body; clear cookie | 403, 415, 422, 503 |
+
+### 3.1 User response minh họa
+
+```json
+{
+  "id": "1",
+  "username": "student01",
+  "email": "student01@example.com",
+  "role": "user",
+  "two_factor_enabled": true,
+  "auth_level": "TOTP"
+}
+```
+
+Đây là shape minh họa, không phải user record thật. `auth_level` được suy ra từ evidence, không lưu trực tiếp trong Session theo DEC-AUTH-35 phương án B.
+
+### 3.2 Login branching
+
+- Credential không tồn tại/DISABLED/PENDING: password đúng → PASSWORD Session.
+- Credential ENABLED: password đúng → OTP_REQUIRED + Challenge; không cấp full Session.
+- Verify OTP thành công: TV4 verify/replay; TV2 consume Challenge + tạo TOTP Session + required logs trong transaction; cookie chỉ sau commit.
+- Challenge token: 32 random bytes, Base64URL 43 chars; DB chỉ lưu digest; Frontend giữ raw Challenge trong React memory.
+
+## 4. Cookie / Session contract
+
+| Attribute | Dev HTTP | Production HTTPS |
+|---|---|---|
+| Name | `secureauth_session` | `__Host-secureauth_session` |
+| HttpOnly | true | true |
+| Secure | false (local only) | true |
+| SameSite | Lax | Lax |
+| Path | `/` | `/` |
+| Domain | omit/host-only | omit/host-only |
+| TTL | absolute 8h max | absolute 8h max |
+
+Session token 32 random bytes; DB lưu SHA-256 digest. No sliding/idle timeout trong P0. Logout revoke current Session, idempotent 204. Enable/Disable/change Secret revoke all sessions/open challenges theo DEC-AUTH-40; consumed Challenge evidence không bị xóa tùy tiện.
+
+## 5. Shared error envelope
+
+```json
+{
+  "code": "INVALID_CREDENTIALS",
+  "message": "Tên đăng nhập hoặc mật khẩu không chính xác.",
+  "request_id": "550e8400-e29b-41d4-a716-446655440000"
+}
+```
+
+422 có `errors` list đã lọc. 429 có `retry_after` và header `Retry-After` đồng nhất. Auth error codes chính: `INVALID_CREDENTIALS`, `INVALID_OTP`, `INVALID_CHALLENGE`, `UNAUTHENTICATED`, `FORBIDDEN`, `CSRF_REJECTED`, `ACCOUNT_CONFLICT`, `ALREADY_AUTHENTICATED`, `UNSUPPORTED_MEDIA_TYPE`, `VALIDATION_ERROR`, `RATE_LIMITED`, `INTERNAL_SERVER_ERROR`, `SERVICE_UNAVAILABLE`.
+
+Không dùng các tên lỗi cũ trong PROJECT_STRUCTURE V3 như OTP_INVALID/CHALLENGE_INVALID/SESSION_REQUIRED nếu mâu thuẫn Auth contract mới.
+
+## 6. Two-Factor APIs – TV4 target, pending confirmation
+
+| ID | Method + path | Request target | Response target | Status |
+|---|---|---|---|---|
+| API-2FA-01 | POST `/api/2fa/setup` | Full session + Password re-auth | PENDING + QR data URL + algorithm/digits/period/expires_in | Draft TV4 |
+| API-2FA-02 | POST `/api/2fa/enable` | Password + OTP String | ENABLED; session/revoke behavior cần chốt | Draft TV4 |
+| API-2FA-03 | GET `/api/2fa/status` | Session | enabled/status; no Secret/QR | Draft TV4 |
+| API-2FA-04 | POST `/api/2fa/cancel-setup` | Session; không re-auth theo HANDOFF | Pending cancelled/disabled | Draft TV4 |
+| API-2FA-05 | POST `/api/2fa/disable` | Password + fresh OTP + TOTP Session | Disabled; revoke sessions/challenges | Draft; P0/extension cần xác nhận |
+
+Enrollment TTL 300s là baseline TV4 V3, chưa được xác nhận trong DEC-AUTH như Challenge TTL 120s. Fernet và `TOTP_ENCRYPTION_KEY` là proposal TV4; key management/rotation còn mở.
+
+## 7. Security APIs – TV5 target, pending confirmation
+
+**Tiến độ 03/12/2026:** Adapter limiter/audit đã nối qua application lifespan cho Auth và port 2FA; 266 test liên quan PASS. Các GET Security/Lab trong mục này vẫn chưa triển khai. `/api/auth/verify-otp` còn placeholder 503; gate HTTP Enable giữ đóng, không suy ra verify-login đã sẵn sàng từ kết quả service tests.
+
+**Cập nhật 02/12/2026:** TV5 đã chốt thiết kế 5 GET bắt buộc theo [D10 v0.2](../architecture/security_api.md#quyết-định-tv5-ngày-02122026); các nhãn Draft TV5 bên dưới mô tả trạng thái trước lần chốt. Chưa triển khai/nghiệm thu tích hợp và không suy ra TV2/TV4/TV6 đã approve. History limit 20, max 100, cursor theo (created_at,id); statistics 7 ngày UTC; các GET chỉ dùng user từ session. Rate-limit/status để sau MVP. Response/lỗi giữ code/message/request_id; chưa có artifact trả 404 LAB_RESULT_NOT_FOUND.
+
+| ID | Method + path | Purpose | Status |
+|---|---|---|---|
+| API-SEC-01 | GET `/api/security/history` | History current user | Draft TV5 |
+| API-SEC-02 | GET `/api/security/statistics` | Statistics current user | Draft TV5 |
+| API-SEC-03 | GET `/api/security/rate-limit/status` | Optional limiter state | Optional; requires group approval |
+| API-LAB-01 | GET `/api/lab/results/rate-limit` | Read fixed result | Draft TV5 |
+| API-LAB-02 | GET `/api/lab/results/clock-drift` | Read fixed result | Draft TV5 |
+| API-LAB-03 | GET `/api/lab/results/replay` | Read fixed result | Draft TV5 |
+
+Không có API chạy lab từ Browser, không nhận URL mục tiêu tùy ý. Khi chưa có kết quả, TV5 V3 đề xuất 404 `LAB_RESULT_NOT_FOUND`; UI hiển thị “Chưa có dữ liệu”. `source` là `simulation` hoặc `measured`; measured cần run_id, commit, UTC time và config.
+
+## 8. Request/data rules
+
+- Login bằng Username, không dùng Email thay Username.
+- Register Password 15–128; Login Password 1–128; giữ nguyên Unicode/whitespace.
+- OTP 6 ASCII digits dạng String; không trim/coerce, giữ leading zero.
+- Challenge ID pattern Base64URL 43 chars; không log token.
+- User ID decimal string trong JSON.
+- Role mặc định user; Client không gửi role.
+- History/Statistics lấy user từ Session; không cho Client query user bất kỳ.
+- QR/Secret/ciphertext không có trong status/history response.
+
+## 9. Ownership and approval
+
+| Contract | Owner | Consumer |
+|---|---|---|
+| Auth 5 endpoints | TV2 | TV3, TV4, TV5, TV6 |
+| Two-Factor routes/service | TV4 | TV2, TV3, TV1, TV6 |
+| Security routes/limiter/logging | TV5 | TV2, TV3, TV4, TV6 |
+| DB schema/migrations | TV6 | TV2, TV4, TV5 |
+| Frontend client/state | TV3 | TV2, TV4, TV5 |
+
+Chỉ Auth API được xem là TV2 contract đã chốt. TV4/TV5 cần owner sign-off. Thay đổi request/response/error/schema phải cập nhật D09/D10, D25, frontend types và tests cùng PR.
+
+## 10. Sources
+- `authentication_api.md`, `authentication_requirements.md`, `authentication_sequence.md`.
+- TV2 Bài 03 Authentication Design, TV4/TV5 V3 handoff.
+- `PROJECT_STRUCTURE.md` V3 và `HANDOFF_SecureAuth_Tai_lieu_chung.md`.

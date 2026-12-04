@@ -1,0 +1,134 @@
+"""TV5 production adapter. All operations share the caller's transaction."""
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from typing import Callable
+
+from sqlalchemy import event
+from sqlalchemy.orm import Session
+
+from app.modules.auth.challenge_service import database_now
+from app.modules.auth.service import PasswordGate, RequestContext
+from app.modules.two_factor.service import ReauthGates
+from app.modules.security_lab import repository
+from app.modules.security_lab.defenses.rate_limiter import RateLimiter, canonical_ip
+from app.modules.security_lab.defenses.security_logger import RETENTION_DAYS, write_event
+
+_STATE = "tv5_rate_admission"
+
+
+@event.listens_for(Session, "after_transaction_end")
+def _clear_admission(db, transaction):
+    if transaction.parent is None:
+        db.info.pop(_STATE, None)
+
+
+@dataclass(frozen=True)
+class _Admission:
+    transaction: object
+    adapter: object
+    context: RequestContext
+    rows: dict
+    groups: dict
+    gates: dict
+
+
+class SecurityAdapter:
+    def __init__(self, identifier_key: bytes, *, clock: Callable = database_now, policy=None):
+        # Clock override is trusted constructor injection for tests, never HTTP config.
+        self._limiter = RateLimiter(identifier_key, policy=policy)
+        self._clock = clock
+
+    def _admit(self, db, context, groups):
+        if not isinstance(context, RequestContext) or not db.in_transaction() or db.in_nested_transaction():
+            raise RuntimeError("Admission requires caller root transaction and trusted context")
+        if _STATE in db.info:
+            raise RuntimeError("Acquire all limiter keys once before business locks")
+        keys = tuple(sorted({key for group in groups.values() for key in group}))
+        rows = repository.lock_states(db, keys)
+        now = self._clock(db)  # after every limiter lock, not transaction-start time
+        gates = {}
+        for scope, group in groups.items():
+            decision = self._limiter.decide(rows, group, now)
+            gates[scope] = PasswordGate(decision.allowed, decision.retry_after)
+        db.flush()
+        db.info[_STATE] = _Admission(db.get_transaction(), self, context, rows, groups, gates)
+        return gates
+
+    def _finish(self, db, context, scope, keys, outcome, user_id=None, identifier_digest=None):
+        admission = db.info.get(_STATE)
+        if (admission is None or admission.transaction is not db.get_transaction()
+                or admission.adapter is not self or admission.context != context
+                or admission.groups.get(scope) != keys):
+            raise RuntimeError("No matching admission in caller transaction")
+        if outcome not in {"SUCCESS", "FAILED", "BLOCKED"}:
+            raise ValueError("Invalid attempt outcome")
+        if (outcome == "BLOCKED") == admission.gates[scope].allowed:
+            raise RuntimeError("Attempt outcome contradicts admission")
+        now = self._clock(db)
+        # Check/insert attempt BEFORE state mutation; rollback/savepoints restore both.
+        repository.add_attempt(db, context=context, scope=scope, outcome=outcome,
+            user_id=user_id, identifier_digest=identifier_digest,
+            ip=canonical_ip(context.ip_address), now=now)
+        self._limiter.finish(admission.rows, keys, outcome, now)
+        db.flush()
+
+    def check_password(self, db, *, username, context):
+        keys = self._limiter.password_keys(username, context.ip_address)
+        return self._admit(db, context, {"PASSWORD": keys})["PASSWORD"]
+
+    def record_password(self, db, *, username, user_id, context, outcome):
+        keys = self._limiter.password_keys(username, context.ip_address)
+        self._finish(db, context, "PASSWORD", keys, outcome, user_id, keys[0].scope_key[11:])
+
+    def check_reauth(self, db, *, username, user_id, context, scope):
+        password = self._limiter.password_keys(username, context.ip_address)
+        otp = self._limiter.otp_keys(user_id, context.ip_address, scope)
+        gates = self._admit(db, context, {"PASSWORD": password, scope: otp})
+        return ReauthGates(gates["PASSWORD"], gates[scope])
+
+    def check_otp(self, db, *, user_id, context):
+        keys = self._limiter.otp_keys(user_id, context.ip_address)
+        return self._admit(db, context, {"OTP": keys})["OTP"]
+
+    def record_otp(self, db, *, user_id, context, scope, outcome):
+        if type(user_id) is not int or user_id <= 0:
+            raise ValueError("Expected internal user ID")
+        keys = self._limiter.otp_keys(user_id, context.ip_address, scope)
+        self._finish(db, context, scope, keys, outcome, user_id)
+
+    def record_invalid_challenge(self, db, *, context, outcome):
+        if outcome not in {"FAILED", "BLOCKED"}:
+            raise ValueError("Invalid challenge cannot succeed")
+        keys = self._limiter.otp_keys(None, context.ip_address)
+        self._finish(db, context, "OTP", keys, outcome)
+
+    def record_event(self, db, *, user_id, context, event_type, outcome, reason=None):
+        if not db.in_transaction() or not isinstance(context, RequestContext):
+            raise RuntimeError("Audit requires caller transaction and trusted context")
+        admission = db.info.get(_STATE)
+        if admission is not None and admission.context != context:
+            raise RuntimeError("Audit context must match rate-limit admission")
+        write_event(db, user_id=user_id, context=context, event_type=event_type,
+                    outcome=outcome, reason=reason, ip=canonical_ip(context.ip_address),
+                    now=self._clock(db))
+
+
+@dataclass(frozen=True, slots=True)
+class RetentionResult:
+    cutoff: datetime
+    dry_run: bool
+    attempts: int
+    events: int
+
+
+def prune_security_logs(db, *, dry_run=True, batch_size=1000) -> RetentionResult:
+    """Explicit maintenance entry point; no scheduler, HTTP endpoint or commit."""
+    if type(dry_run) is not bool or type(batch_size) is not int or not 1 <= batch_size <= 1000:
+        raise ValueError("Invalid retention options")
+    if (not db.in_transaction() or db.in_nested_transaction() or
+            db.get_bind().dialect.name != "postgresql" or _STATE in db.info or
+            "tv5_audit_request" in db.info or db.new or db.dirty or db.deleted):
+        raise RuntimeError("Retention requires a separate caller-owned PostgreSQL transaction")
+    cutoff = database_now(db) - timedelta(days=RETENTION_DAYS)
+    counts = repository.prune_security_records(db, cutoff=cutoff, batch_size=batch_size, dry_run=dry_run)
+    return RetentionResult(cutoff, dry_run, **counts)

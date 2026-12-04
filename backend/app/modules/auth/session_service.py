@@ -1,8 +1,8 @@
 """Internal server-side session foundation; no routes or cookie handling.
 
 Password session issuance requires successful password verification by the
-caller. OTP session issuance is deliberately deferred until real TV4/TV1
-verification, replay checking and mandatory auditing can be wired atomically.
+caller. OTP session issuance is an internal primitive used only after TV4 verification
+and challenge consumption within the caller success savepoint.
 No transaction is committed or rolled back by this service.
 """
 from dataclasses import dataclass, field
@@ -54,6 +54,30 @@ class SessionService:
         token = generate_secure_token()
         row = AuthSession(token_digest=digest_token(token), user_id=user_id,
                           auth_challenge_id=None, created_at=now,
+                          expires_at=now + SESSION_TTL)
+        self._db.add(row)
+        self._db.flush()
+        return IssuedSession(token, row.expires_at)
+
+    def issue_totp_session(self, *, user_id: int, challenge: AuthChallenge) -> IssuedSession:
+        """Only after verified OTP and consumed challenge under caller locks.
+
+        The unique composite FK is a second defense against duplicate sessions.
+        The caller must audit and commit before releasing the raw token.
+        """
+        if not self._db.in_transaction():
+            raise AuthStateError("session issuance requires transaction")
+        now = database_now(self._db)
+        if (challenge.user_id != user_id or challenge.purpose != "LOGIN_OTP"
+            or challenge.revoked_at is not None or challenge.consumed_at is None
+            or not challenge.created_at <= challenge.consumed_at < challenge.expires_at
+            or challenge.consumed_at > now):
+            raise AuthStateError("invalid consumed challenge evidence")
+        # Caller already holds User/Credential/Challenge locks; do not acquire
+        # additional earlier-order locks after writing the challenge.
+        token = generate_secure_token()
+        row = AuthSession(token_digest=digest_token(token), user_id=user_id,
+                          auth_challenge_id=challenge.id, created_at=now,
                           expires_at=now + SESSION_TTL)
         self._db.add(row)
         self._db.flush()
