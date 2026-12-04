@@ -9,7 +9,11 @@ import {
   RefreshCw,
 } from 'lucide-react'
 
-import { totpApi, type TotpStatus, type TotpSetupResponse } from '../../services/totpApi'
+import {
+  totpApi,
+  type TotpStatus,
+  type TotpSetupResponse,
+} from '../../services/totpApi'
 import '../../App.css'
 
 export default function TwoFactorSetupPage() {
@@ -17,9 +21,11 @@ export default function TwoFactorSetupPage() {
 
   const [status, setStatus] = useState<TotpStatus | null>(null)
   const [password, setPassword] = useState('')
+  const [otp, setOtp] = useState('')
   const [setup, setSetup] = useState<TotpSetupResponse | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
 
   async function loadStatus() {
     try {
@@ -37,17 +43,47 @@ export default function TwoFactorSetupPage() {
   async function handleSetup(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
+    setSuccess('')
     setLoading(true)
 
     try {
       const response = await totpApi.setup(password)
       setSetup(response.data)
       setPassword('')
+      setOtp('')
+      await loadStatus()
+    } catch (err: any) {
+      setError(
+        err.response?.data?.message || 'Không thể tạo thiết lập TOTP.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleEnable(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setSuccess('')
+
+    if (!/^\d{6}$/.test(otp)) {
+      setError('Mã OTP phải gồm đúng 6 chữ số.')
+      return
+    }
+
+    setLoading(true)
+
+    try {
+      await totpApi.enable(password, otp)
+      setSetup(null)
+      setPassword('')
+      setOtp('')
+      setSuccess('Đã bật xác thực hai yếu tố TOTP thành công.')
       await loadStatus()
     } catch (err: any) {
       setError(
         err.response?.data?.message ||
-        'Không thể tạo thiết lập TOTP.',
+        'Không thể xác nhận TOTP. Hãy kiểm tra mật khẩu và mã OTP.',
       )
     } finally {
       setLoading(false)
@@ -56,16 +92,18 @@ export default function TwoFactorSetupPage() {
 
   async function handleCancel() {
     setError('')
+    setSuccess('')
     setLoading(true)
 
     try {
       await totpApi.cancelSetup()
       setSetup(null)
+      setPassword('')
+      setOtp('')
       await loadStatus()
     } catch (err: any) {
       setError(
-        err.response?.data?.message ||
-        'Không thể hủy thiết lập TOTP.',
+        err.response?.data?.message || 'Không thể hủy thiết lập TOTP.',
       )
     } finally {
       setLoading(false)
@@ -98,6 +136,12 @@ export default function TwoFactorSetupPage() {
           {error && (
             <div className="error-message" role="alert">
               {error}
+            </div>
+          )}
+
+          {success && (
+            <div className="user-card" role="status">
+              {success}
             </div>
           )}
 
@@ -167,10 +211,55 @@ export default function TwoFactorSetupPage() {
                 Không chia sẻ mã QR này với người khác.
               </p>
 
+              <form onSubmit={handleEnable}>
+                <div className="form-group">
+                  <label htmlFor="enable-password">
+                    Nhập lại mật khẩu tài khoản
+                  </label>
+                  <input
+                    id="enable-password"
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    required
+                    autoComplete="current-password"
+                    placeholder="Mật khẩu tài khoản"
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label htmlFor="totp-code">
+                    Mã xác thực 6 chữ số từ ứng dụng
+                  </label>
+                  <input
+                    id="totp-code"
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    value={otp}
+                    onChange={(event) =>
+                      setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
+                    required
+                    placeholder="Nhập mã OTP"
+                    autoComplete="one-time-code"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="login-button"
+                  disabled={loading || otp.length !== 6 || !password}
+                >
+                  {loading ? 'Đang xác nhận...' : 'Xác nhận và bật TOTP'}
+                </button>
+              </form>
+
               <button
                 type="button"
                 className="back-button"
-                onClick={handleCancel}
+                onClick={() => void handleCancel()}
                 disabled={loading}
               >
                 Hủy thiết lập
@@ -201,6 +290,7 @@ export default function TwoFactorSetupPage() {
               setError('')
               void loadStatus()
             }}
+            disabled={loading}
           >
             <RefreshCw size={17} />
             Làm mới trạng thái

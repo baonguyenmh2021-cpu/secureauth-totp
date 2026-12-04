@@ -8,6 +8,7 @@ import VerifyOTPPage from './pages/VerifyOTP/VerifyOTPPage'
 import DashboardPage from './pages/Dashboard/DashboardPage'
 import SecuritySettingsPage from './pages/SecuritySettings/SecuritySettingsPage'
 import TwoFactorSetupPage from './pages/TwoFactorSetup/TwoFactorSetupPage'
+import LoginHistoryPage from './pages/LoginHistory/LoginHistoryPage'
 
 import { useAuth } from './hooks/useAuth'
 
@@ -31,6 +32,7 @@ function App() {
       <Route path="/verify-otp" element={<VerifyOTPPage />} />
 
       <Route element={<ProtectedRoute />}>
+  <Route path="/security/login-history" element={<LoginHistoryPage />} />
   <Route path="/dashboard" element={<DashboardPage />} />
   <Route path="/security" element={<SecuritySettingsPage />} />
   <Route path="/security/setup" element={<TwoFactorSetupPage />} />
