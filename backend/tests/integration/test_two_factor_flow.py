@@ -171,7 +171,7 @@ def test_cookie_clear_only_after_enable_disable_success(client, monkeypatch, pat
     ("SETUP_EXPIRED",409,"SETUP_EXPIRED"),
     ("TWO_FACTOR_ALREADY_ENABLED",409,"TWO_FACTOR_ALREADY_ENABLED"),
     ("TWO_FACTOR_NOT_ENABLED",409,"TWO_FACTOR_NOT_ENABLED"),
-    ("OTP_REPLAY",401,"INVALID_OTP"), ("INVALID_OTP",401,"INVALID_OTP"),
+    ("OTP_REPLAY",401,"INVALID_OTP"), ("OTP_AMBIGUOUS",401,"INVALID_OTP"), ("INVALID_OTP",401,"INVALID_OTP"),
     ("RATE_LIMITED",429,"RATE_LIMITED"), ("SERVICE_UNAVAILABLE",503,"SERVICE_UNAVAILABLE"),
 ])
 def test_safe_error_mapping(client, monkeypatch, code, status, public):
@@ -185,8 +185,8 @@ def test_safe_error_mapping(client, monkeypatch, code, status, public):
     assert_error(r, status, public)
     if code == "RATE_LIMITED":
         assert r.headers["Retry-After"] == "60" and r.json()["retry_after"] == 60
-    if code == "OTP_REPLAY":
-        assert "OTP_REPLAY" not in r.text
+    if code in {"OTP_REPLAY", "OTP_AMBIGUOUS"}:
+        assert code not in r.text
 
 
 @pytest.mark.parametrize("exc,status,code", [(SQLAlchemyError("QA-private"),503,"SERVICE_UNAVAILABLE"),
@@ -304,3 +304,35 @@ def test_http_actual_service_rate_limited(qa_client, db, key):
     r = post(qa_client, "enable", {"password": PASSWORD, "otp": "000000"})
     assert_error(r, 429, "RATE_LIMITED")
     assert r.headers["Retry-After"] == "30" and credential(db, uid).status == "PENDING"
+
+
+@pytest.mark.parametrize("enabling", [True, False])
+def test_http_ambiguous_lifecycle_real_adapter(qa_client, db, key, monkeypatch, enabling):
+    from app.database.models import RateLimitState
+    from app.modules.auth.service import RequestContext
+    from app.modules.security_lab.service import SecurityAdapter
+    from app.modules.totp import TOTPMatchResult, TOTPMatchStatus
+    from tests.test_two_factor_verify import attempt_map, audit
+    state = "PENDING" if enabling else "ENABLED"
+    uid, token, secret = account(db, key, state)
+    otp, _, _ = prepare_otp(db, uid, secret, monkeypatch)
+    row = credential(db, uid)
+    prior = row.last_used_time_step
+    db.commit()
+    qa_client.app.state.auth_security = SecurityAdapter(bytes(range(32)))
+    match = TOTPMatchResult(TOTPMatchStatus.AMBIGUOUS)
+    monkeypatch.setattr("app.modules.two_factor.service.match_totp", lambda *args, **kwargs: match)
+    qa_client.cookies.set(COOKIE, token)
+    r = post(qa_client, "enable" if enabling else "disable", {"password": PASSWORD, "otp": otp})
+    assert_error(r, 401, "INVALID_OTP")
+    assert "AMBIGUOUS" not in r.text
+    ctx = RequestContext(UUID(r.headers["X-Request-ID"]), "127.0.0.1")
+    row = credential(db, uid)
+    assert row.status == state and row.last_used_time_step == prior
+    assert SessionService(db).resolve(token) is not None
+    scope = "ENROLLMENT" if enabling else "OTP"
+    assert attempt_map(db, ctx) == {"PASSWORD": "SUCCESS", scope: "FAILED"}
+    assert audit(db, ctx).reason == "INVALID_OTP"
+    assert audit(db, ctx).outcome == "FAILED"
+    assert db.get(RateLimitState, (scope, f"user:{uid}")).failed_count == 1
+    assert db.get(RateLimitState, (scope, "ip:127.0.0.1")).failed_count == 1

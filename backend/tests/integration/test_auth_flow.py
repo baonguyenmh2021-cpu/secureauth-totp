@@ -541,3 +541,27 @@ def test_b10_real_http_full_lifecycle(db, key, monkeypatch):
         assert client.get("/api/auth/me").json()["id"] == str(uid)
         assert post("/api/auth/logout", {}).status_code == 204
         assert client.get("/api/auth/me").status_code == 401
+
+
+@pytest.mark.parametrize("status", ["NO_MATCH", "AMBIGUOUS"])
+def test_b10_typed_failure_real_http(db, key, monkeypatch, status):
+    from app.modules.totp import TOTPMatchResult, TOTPMatchStatus
+    sec = real_security()
+    uid, issued, _, otp, _, _ = case(db, key, monkeypatch, security=sec)
+    app = make_app(monkeypatch, db)
+    app.state.auth_security = sec
+    monkeypatch.setattr(settings, "TOTP_ENCRYPTION_KEY", SecretStr(key.decode()))
+    match = TOTPMatchResult(TOTPMatchStatus(status))
+    monkeypatch.setattr("app.modules.two_factor.service.match_totp", lambda *args, **kwargs: match)
+    with TestClient(app, base_url="http://localhost:8000", client=("127.0.0.1", 50000)) as client:
+        r = client.post(PATH, json={"challenge_id": issued.token, "otp": otp}, headers=HEADERS)
+        assert_error(r, 401, "INVALID_OTP")
+        assert "AMBIGUOUS" not in r.text
+        assert client.get("/api/auth/me").status_code == 401
+    context = RequestContext(UUID(r.headers["X-Request-ID"]), "127.0.0.1")
+    assert_no_success(db, uid, issued)
+    record = attempt(db, context)
+    assert record.user_id == uid and record.outcome == "FAILED"
+    assert events(db, context) == {"OTP_VERIFICATION_FAILED": "INVALID_OTP"}
+    states = otp_states(db)
+    assert states[f"user:{uid}"][0] == states["ip:127.0.0.1"][0] == 1
