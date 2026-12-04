@@ -64,8 +64,8 @@ _SHARED_ERRORS = {
 
 def _failure(request: Request, result: SetupFailure | LifecycleFailure) -> JSONResponse:
     code = result.code
-    if code == "OTP_REPLAY":
-        code = "INVALID_OTP"  # replay reason remains internal/audit only
+    if code in {"OTP_REPLAY", "OTP_AMBIGUOUS"}:
+        code = "INVALID_OTP"  # internal reasons must not reach HTTP clients
     if code in _CONFLICTS:
         body = ConflictResponse(code=code, message=_CONFLICTS[code], request_id=request.state.auth_request_id)
         return JSONResponse(body.model_dump(mode="json"), status_code=409)

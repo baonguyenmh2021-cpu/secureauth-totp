@@ -344,7 +344,7 @@ class AuthService:
         except _OtpRejected as exc:
             if exc.status == "INVALID_CHALLENGE":
                 return reject("INVALID_CHALLENGE")
-            if exc.status in {"INVALID_OTP", "REPLAY"}:
+            if exc.status in {"INVALID_OTP", "AMBIGUOUS", "REPLAY"}:
                 return reject("INVALID_OTP", "OTP_REPLAY" if exc.status == "REPLAY" else "INVALID_OTP")
             raise RuntimeError("unknown TV4 result") from None
         return TOTPAuthenticated(public, issued)

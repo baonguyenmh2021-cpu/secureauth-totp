@@ -192,7 +192,7 @@ def test_enrollment_block_never_invokes_core(lab_db, account, monkeypatch):
                                scope="ENROLLMENT", outcome="FAILED")
     def forbidden(*args, **kwargs):
         pytest.fail("Blocked ENROLLMENT must not invoke Core")
-    monkeypatch.setattr("app.modules.two_factor.service.match_totp_step", forbidden)
+    monkeypatch.setattr("app.modules.two_factor.service.match_totp", forbidden)
     with lab_db.session() as db:
         result = TwoFactorService(db, security=adapter, encryption_key=FERNET).enable(
             EnableRequest(password=PASSWORD, otp=otp), ctx(), session_token=token)

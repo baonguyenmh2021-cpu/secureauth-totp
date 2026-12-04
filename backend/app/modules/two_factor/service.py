@@ -30,7 +30,7 @@ from app.modules.two_factor.schemas import (
     StatusResponse, LifecycleResponse,
 )
 from app.modules.two_factor.secret_manager import generate_secret, decode_secret
-from app.modules.totp import match_totp_step
+from app.modules.totp import TOTPMatchResult, TOTPMatchStatus, match_totp
 
 ENROLLMENT_TTL = timedelta(seconds=300)  # D09 baseline, owner confirmation pending
 
@@ -86,6 +86,7 @@ class LifecycleSecurityPort(AuthSecurityPort, Protocol):
 
 LifecycleErrorCode = Literal[
     "UNAUTHENTICATED", "INVALID_CREDENTIALS", "RATE_LIMITED", "INVALID_OTP", "OTP_REPLAY",
+    "OTP_AMBIGUOUS",
     "SETUP_NOT_PENDING", "SETUP_EXPIRED", "TWO_FACTOR_ALREADY_ENABLED",
     "TWO_FACTOR_NOT_ENABLED", "SERVICE_UNAVAILABLE", "INTERNAL_SERVER_ERROR",
 ]
@@ -395,7 +396,8 @@ class TwoFactorService:
         def reject(code, *, otp_outcome=None, outcome="FAILED", retry=None):
             if otp_outcome is not None:
                 otp_attempt(otp_outcome)
-            audit(outcome, code)
+            # Keep the existing TV5 audit taxonomy; ambiguity is internal only.
+            audit(outcome, "INVALID_OTP" if code == "OTP_AMBIGUOUS" else code)
             return LifecycleFailure(code, retry)
 
         if not gates.password.allowed:
@@ -435,11 +437,17 @@ class TwoFactorService:
             return reject("UNAUTHENTICATED")
         if deadline is not None and now >= deadline:
             return reject("SETUP_EXPIRED")
-        # Current TV1 interface rejects both no match and ambiguity as None.
-        # Distinct typed ambiguity result remains an owner integration gate.
-        step = match_totp_step(raw, request.otp, timestamp=now.timestamp(), window=1)
-        if step is None:
+        match = match_totp(raw, request.otp, timestamp=now.timestamp(),
+                           digits=row.digits, period=row.period, algorithm=row.algorithm, window=1)
+        if not isinstance(match, TOTPMatchResult):
+            raise RuntimeError("invalid core match result")
+        if match.status is TOTPMatchStatus.NO_MATCH:
             return reject("INVALID_OTP", otp_outcome="FAILED")
+        if match.status is TOTPMatchStatus.AMBIGUOUS:
+            return reject("OTP_AMBIGUOUS", otp_outcome="FAILED")
+        if match.status is not TOTPMatchStatus.MATCHED:
+            raise RuntimeError("invalid core match status")
+        step = match.matched_step
         if type(step) is not int or not 0 <= step <= (1 << 63) - 1:
             raise RuntimeError("invalid core match result")
         if not enabling:
@@ -514,13 +522,19 @@ class TwoFactorService:
         now = database_now(db)
         if not active_at(now):
             return LoginOtpResult("INVALID_CHALLENGE")
-        step = match_totp_step(raw, otp, timestamp=now.timestamp(), window=1)
+        match = match_totp(raw, otp, timestamp=now.timestamp(),
+                           digits=row.digits, period=row.period, algorithm=row.algorithm, window=1)
         if not active_at(database_now(db)):
             return LoginOtpResult("INVALID_CHALLENGE")
-        # TV1's current public interface collapses no-match and ambiguity.
-        # Both are rejected. Distinct AMBIGUOUS remains a cross-owner gate.
-        if step is None:
+        if not isinstance(match, TOTPMatchResult):
+            raise RuntimeError("invalid core match result")
+        if match.status is TOTPMatchStatus.NO_MATCH:
             return LoginOtpResult("INVALID_OTP")
+        if match.status is TOTPMatchStatus.AMBIGUOUS:
+            return LoginOtpResult("AMBIGUOUS")
+        if match.status is not TOTPMatchStatus.MATCHED:
+            raise RuntimeError("invalid core match status")
+        step = match.matched_step
         if not is_new_step(step, row.last_used_time_step):
             return LoginOtpResult("REPLAY")
         try:
