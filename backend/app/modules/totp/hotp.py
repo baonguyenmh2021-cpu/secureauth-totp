@@ -1,4 +1,7 @@
-"""HOTP core (RFC 4226); SHA-256/512 support for RFC 6238. TV1."""
+"""HOTP core (RFC 4226); SHA-256/512 support for RFC 6238.
+
+Author: TV1 - Trần Quốc Trường
+"""
 from __future__ import annotations
 
 import hmac

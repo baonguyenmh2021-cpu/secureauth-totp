@@ -330,3 +330,32 @@ def test_invalid_session(db, key, operation):
     else:
         result = service.disable(DisableRequest(password=PASSWORD, otp="123456"), context(), session_token="short")
     assert result == LifecycleFailure("UNAUTHENTICATED")
+
+
+@pytest.mark.parametrize("enabling", [True, False])
+@pytest.mark.parametrize("status,expected", [("NO_MATCH", "INVALID_OTP"), ("AMBIGUOUS", "OTP_AMBIGUOUS")])
+def test_typed_core_failure_preserves_lifecycle(db, key, monkeypatch, enabling, status, expected):
+    from app.modules.totp import TOTPMatchResult, TOTPMatchStatus
+    state = "PENDING" if enabling else "ENABLED"
+    uid, token, secret = account(db, key, state)
+    challenge, extra = add_access_rows(db, uid)
+    otp, _, _ = prepare_otp(db, uid, secret, monkeypatch)
+    row = credential(db, uid)
+    before = (row.status, row.encrypted_secret, row.last_used_time_step,
+              row.pending_expires_at, row.verified_at)
+    db.commit()
+    match = TOTPMatchResult(TOTPMatchStatus(status))
+    monkeypatch.setattr("app.modules.two_factor.service.match_totp", lambda *args, **kwargs: match)
+    ctx = context()
+    result = change(db, key, token, otp, LifecycleSecurityDouble(), enabling=enabling, ctx=ctx)
+    assert result == LifecycleFailure(expected)
+    row = credential(db, uid)
+    assert (row.status, row.encrypted_secret, row.last_used_time_step,
+            row.pending_expires_at, row.verified_at) == before
+    assert SessionService(db).resolve(token) is not None
+    assert db.get(AuthChallenge, challenge).revoked_at is None
+    assert db.get(AuthSession, extra).revoked_at is None
+    scope = "ENROLLMENT" if enabling else "OTP"
+    assert attempt_map(db, ctx) == {"PASSWORD": "SUCCESS", scope: "FAILED"}
+    assert audit(db, ctx).reason == "INVALID_OTP"
+    assert audit(db, ctx).outcome == "FAILED"

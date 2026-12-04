@@ -1,0 +1,141 @@
+// SecureAuth-TOTP – target model after DB-REV-01..04
+// D13 | Version 0.1 | DRAFT – not an executable migration
+// Source: secureauth_schema_v2.sql + TV6 DB review + TV2 DEC-AUTH-51/52 and DB-REV-01..04.
+// Do NOT run against an existing database. TV6 must validate and implement migrations.
+
+Project secureauth_totp {
+  database_type: 'PostgreSQL'
+  Note: 'Seven logical tables. Target after DB-REV-01..04; this file does not prove schema is deployed.'
+}
+
+Table users {
+  id bigint [pk, increment]
+  username varchar(50) [not null, unique]
+  email varchar(254) [not null, unique]
+  password_hash text [not null]
+  role varchar(20) [not null, default: 'user']
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  Note: 'Username lowercase ASCII [a-z0-9_]{3,50}; email normalized; role user/admin. Client cannot set role. No duplicate 2FA boolean.'
+}
+
+Table totp_credentials {
+  id bigint [pk, increment]
+  user_id bigint [not null, unique]
+  status varchar(16) [not null, default: 'DISABLED']
+  encrypted_secret text
+  digits integer [not null, default: 6]
+  period integer [not null, default: 30]
+  algorithm varchar(16) [not null, default: 'SHA1']
+  pending_expires_at timestamptz
+  last_used_time_step bigint
+  verified_at timestamptz
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  Note: 'One credential per user. status DISABLED/PENDING/ENABLED. Website profile SHA1/6/30. Lifecycle CHECK required. Step 0 is valid.'
+}
+
+Table auth_challenges {
+  id bigint [pk, increment]
+  user_id bigint [not null]
+  token_digest char(64) [not null, unique]
+  purpose varchar(24) [not null, default: 'LOGIN_OTP']
+  created_at timestamptz [not null, default: `now()`]
+  expires_at timestamptz [not null]
+  consumed_at timestamptz
+  revoked_at timestamptz
+
+  indexes {
+    (id, user_id) [unique, name: 'uq_auth_challenges_id_user']
+    (user_id) [name: 'ix_challenges_user']
+    (expires_at) [name: 'ix_challenges_expiry']
+    // DB-REV-01 partial unique target:
+    // CREATE UNIQUE INDEX uq_auth_challenges_open_user ON auth_challenges(user_id)
+    // WHERE consumed_at IS NULL AND revoked_at IS NULL;
+  }
+  Note: 'Persist SHA-256 digest only. Public challenge token is 32 random bytes, Base64URL. Application rechecks expiry/consumed/revoked under lock.'
+}
+
+Table sessions {
+  token_digest char(64) [pk]
+  user_id bigint [not null]
+  auth_challenge_id bigint [unique]
+  created_at timestamptz [not null, default: `now()`]
+  expires_at timestamptz [not null]
+  revoked_at timestamptz
+
+  indexes {
+    (user_id) [name: 'ix_sessions_user']
+    (expires_at) [name: 'ix_sessions_expiry']
+  }
+  Note: 'DB-REV-02 removes stored auth_level. NULL challenge = PASSWORD evidence; non-NULL must reference consumed LOGIN_OTP challenge for same user. No ON DELETE SET NULL.'
+}
+
+Table login_attempts {
+  id bigint [pk, increment]
+  user_id bigint
+  identifier_digest char(64)
+  attempt_type varchar(24) [not null]
+  outcome varchar(24) [not null]
+  ip_address inet
+  request_id uuid [not null]
+  attempted_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (request_id, attempt_type) [unique, name: 'uq_attempt_request_type']
+    (user_id, attempt_type, attempted_at) [name: 'ix_attempt_user_type_time']
+    (ip_address, attempt_type, attempted_at) [name: 'ix_attempt_ip_type_time']
+    (identifier_digest, attempted_at) [name: 'ix_attempt_identifier_time']
+    (attempted_at) [name: 'ix_attempt_time']
+  }
+  Note: 'DB-REV-04 replaces UNIQUE(request_id) with UNIQUE(request_id, attempt_type). attempt_type PASSWORD/OTP/ENROLLMENT; outcome SUCCESS/FAILED/BLOCKED.'
+}
+
+Table security_logs {
+  id bigint [pk, increment]
+  user_id bigint
+  event_type varchar(64) [not null]
+  outcome varchar(24) [not null]
+  reason varchar(100)
+  ip_address inet
+  request_id uuid
+  created_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (user_id, event_type, created_at) [name: 'ix_security_user_event_time']
+    (ip_address, event_type, created_at) [name: 'ix_security_ip_event_time']
+    (request_id) [name: 'ix_security_request']
+    (created_at) [name: 'ix_security_time']
+  }
+  Note: 'Separate from login_attempts. Never store password, OTP, raw secret, QR URI, raw token, encryption key or request body.'
+}
+
+Table rate_limit_states {
+  scope varchar(24) [not null]
+  scope_key varchar(128) [not null]
+  failed_count integer [not null, default: 0]
+  window_started_at timestamptz
+  blocked_until timestamptz
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    (scope, scope_key) [pk]
+    (updated_at) [name: 'ix_rate_updated']
+  }
+  Note: 'DB-REV-03: scope PASSWORD/OTP/ENROLLMENT. scope_key namespaces user:<id>, identifier:<keyed_digest>, ip:<canonical_ip>. No mandatory FK for anonymous identifiers/IP.'
+}
+
+Ref: totp_credentials.user_id > users.id [delete: cascade]
+Ref: auth_challenges.user_id > users.id [delete: cascade]
+Ref: sessions.user_id > users.id [delete: cascade]
+Ref: login_attempts.user_id > users.id [delete: set null]
+Ref: security_logs.user_id > users.id [delete: set null]
+Ref: sessions.(auth_challenge_id, user_id) > auth_challenges.(id, user_id) [delete: no action]
+
+// DB-REV-01 partial unique index is represented as a comment because DBML parser support
+// for PostgreSQL partial-index predicates varies. TV6 must implement and test it in migration.
+// DB-REV-02 requires UNIQUE(auth_challenge_id), composite FK and preservation of evidence.
+// DB-REV-03/04 require CHECK constraints and unique request/type as represented above.
+// Exact names/types, FK delete actions, CHECK constraints, indexes and migrations remain TV6 review items.
