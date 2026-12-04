@@ -1,6 +1,7 @@
 
 import { useState, type FormEvent } from 'react'
-import { AxiosError } from 'axios'
+import { Navigate, useNavigate } from 'react-router-dom'
+import axios from 'axios'
 import {
   ShieldCheck,
   LockKeyhole,
@@ -8,246 +9,168 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
-  KeyRound,
 } from 'lucide-react'
 
-import { authApi } from '../../services/authApi'
-import type {
-  ApiError,
-  AuthenticatedUser,
-} from '../../types/auth.types'
+import { useAuth } from '../../hooks/useAuth'
+import type { AuthError } from '../../types/auth.types'
 
-import styles from './LoginPage.module.css'
+import '../../App.css'
 
 export default function LoginPage() {
+  const navigate = useNavigate()
+  const { login, status } = useAuth()
+
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
-  const [otp, setOtp] = useState('')
-  const [challengeId, setChallengeId] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const [otpMode, setOtpMode] = useState(false)
-  const [user, setUser] = useState<AuthenticatedUser | null>(null)
+  const [message, setMessage] = useState('')
 
-  function getErrorMessage(err: unknown) {
-    if (err instanceof AxiosError) {
-      const data = err.response?.data as ApiError | undefined
+  function getErrorMessage(error: unknown) {
+    if (axios.isAxiosError(error)) {
+      const data = error.response?.data as AuthError | undefined
 
-      if (data?.message) return data.message
+      if (data?.message) {
+        if (data.code === 'RATE_LIMITED' && data.retry_after) {
+          return `${data.message} Thử lại sau ${data.retry_after} giây.`
+        }
 
-      if (err.response?.status === 503) {
-        return 'Dịch vụ xác thực hiện chưa sẵn sàng. Vui lòng thử lại sau.'
+        return data.message
       }
 
-      if (err.response?.status === 429) {
-        return 'Bạn đã thử quá nhiều lần. Vui lòng chờ trước khi thử lại.'
+      if (!error.response) {
+        return 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra Backend.'
       }
     }
 
-    return 'Không thể kết nối đến máy chủ. Vui lòng kiểm tra backend.'
+    return 'Đã xảy ra lỗi. Vui lòng thử lại.'
   }
 
-  async function handleLogin(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setError('')
+    setMessage('')
     setLoading(true)
 
     try {
-      const response = await authApi.login({
-        username,
-        password,
-      })
+      const result = await login({ username, password })
 
-      if (response.data.status === 'OTP_REQUIRED') {
-        setChallengeId(response.data.challenge_id)
-        setOtpMode(true)
+      if (result.status === 'OTP_REQUIRED') {
+        navigate('/verify-otp')
       } else {
-        setUser(response.data.user)
+        navigate('/dashboard', { replace: true })
       }
-    } catch (err) {
-      setError(getErrorMessage(err))
+    } catch (error) {
+      setMessage(getErrorMessage(error))
     } finally {
       setLoading(false)
     }
   }
 
-  async function handleVerifyOTP(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    setError('')
-
-    if (!/^[0-9]{6}$/.test(otp)) {
-      setError('Vui lòng nhập mã OTP gồm đúng 6 chữ số.')
-      return
-    }
-
-    setLoading(true)
-
-    try {
-      const response = await authApi.verifyOTP({
-        challenge_id: challengeId,
-        otp,
-      })
-
-      setUser(response.data.user)
-    } catch (err) {
-      setError(getErrorMessage(err))
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  if (user) {
-    return (
-      <main className={styles.page}>
-        <section className={styles.card}>
-          <div className={styles.logo}>
-            <ShieldCheck size={34} />
-          </div>
-
-          <h1>Đăng nhập thành công</h1>
-          <p className={styles.subtitle}>
-            Xin chào, {user.username}!
-          </p>
-
-          <div className={styles.userInfo}>
-            <p><strong>Email:</strong> {user.email}</p>
-            <p><strong>Vai trò:</strong> {user.role}</p>
-            <p>
-              <strong>Xác thực hai yếu tố:</strong>{' '}
-              {user.two_factor_enabled ? 'Đã bật' : 'Chưa bật'}
-            </p>
-          </div>
-
-          <p className={styles.note}>
-            Phiên đăng nhập đã được máy chủ xác nhận.
-          </p>
-        </section>
-      </main>
-    )
-  }
+  if (status === 'authenticated') {
+  return <Navigate to="/dashboard" replace />
+}
 
   return (
-    <main className={styles.page}>
-      <section className={styles.card}>
-        <div className={styles.logo}>
-          {otpMode
-            ? <KeyRound size={34} />
-            : <ShieldCheck size={34} />}
+    <main className="login-page">
+      <div className="background-decoration decoration-one" />
+      <div className="background-decoration decoration-two" />
+
+      <section className="login-container">
+        <div className="brand">
+          <div className="brand-icon">
+            <ShieldCheck size={34} />
+          </div>
+          <div className="brand-name">
+            <h1>SecureAuth<span>-TOTP</span></h1>
+            <p>SECURE YOUR DIGITAL IDENTITY</p>
+          </div>
         </div>
 
-        <h1>{otpMode ? 'Xác thực OTP' : 'SecureAuth-TOTP'}</h1>
-
-        <p className={styles.subtitle}>
-          {otpMode
-            ? 'Nhập mã xác thực từ ứng dụng Authenticator'
-            : 'Đăng nhập vào hệ thống xác thực hai yếu tố'}
-        </p>
-
-        {error && (
-          <div className={styles.error} role="alert">
-            {error}
+        <div className="login-content">
+          <div className="welcome-icon">
+            <LockKeyhole size={25} />
           </div>
-        )}
 
-        {!otpMode ? (
-          <form onSubmit={handleLogin}>
-            <label htmlFor="username">Tên đăng nhập</label>
-            <div className={styles.inputWrapper}>
-              <User size={19} />
-              <input
-                id="username"
-                type="text"
-                placeholder="Nhập tên đăng nhập"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                autoComplete="username"
-                required
-                minLength={3}
-                maxLength={50}
-              />
+          <h2>Chào mừng trở lại!</h2>
+          <p className="login-description">
+            Đăng nhập vào hệ thống xác thực hai yếu tố.
+          </p>
+
+          <form onSubmit={handleSubmit}>
+            <div className="form-group">
+              <label htmlFor="username">Tên đăng nhập</label>
+              <div className="input-wrapper">
+                <User size={19} className="input-icon" />
+                <input
+                  id="username"
+                  type="text"
+                  placeholder="Nhập tên đăng nhập"
+                  value={username}
+                  onChange={(event) => setUsername(event.target.value)}
+                  autoComplete="username"
+                  required
+                  disabled={loading}
+                />
+              </div>
             </div>
 
-            <label htmlFor="password">Mật khẩu</label>
-            <div className={styles.inputWrapper}>
-              <LockKeyhole size={19} />
-              <input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                placeholder="Nhập mật khẩu"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                autoComplete="current-password"
-                required
-                maxLength={128}
-              />
-              <button
-                type="button"
-                className={styles.iconButton}
-                onClick={() => setShowPassword(!showPassword)}
-                aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
-              >
-                {showPassword
-                  ? <EyeOff size={19} />
-                  : <Eye size={19} />}
-              </button>
+            <div className="form-group">
+              <label htmlFor="password">Mật khẩu</label>
+              <div className="input-wrapper">
+                <LockKeyhole size={19} className="input-icon" />
+                <input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="Nhập mật khẩu"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  autoComplete="current-password"
+                  required
+                  disabled={loading}
+                />
+                <button
+                  type="button"
+                  className="toggle-password"
+                  onClick={() => setShowPassword((value) => !value)}
+                  aria-label={showPassword ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                >
+                  {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+                </button>
+              </div>
             </div>
+
+            {message && (
+              <div className="form-message error-message" role="alert">
+                {message}
+              </div>
+            )}
 
             <button
-              className={styles.submitButton}
               type="submit"
+              className="login-button"
               disabled={loading}
             >
-              {loading ? 'Đang xử lý...' : 'Đăng nhập'}
+              {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
               {!loading && <ArrowRight size={19} />}
             </button>
           </form>
-        ) : (
-          <form onSubmit={handleVerifyOTP}>
-            <label htmlFor="otp">Mã OTP</label>
-            <div className={styles.inputWrapper}>
-              <KeyRound size={19} />
-              <input
-                id="otp"
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                placeholder="000000"
-                value={otp}
-                onChange={(e) =>
-                  setOtp(e.target.value.replace(/[^0-9]/g, '').slice(0, 6))
-                }
-                maxLength={6}
-                required
-              />
-            </div>
 
-            <button
-              className={styles.submitButton}
-              type="submit"
-              disabled={loading || otp.length !== 6}
-            >
-              {loading ? 'Đang xác thực...' : 'Xác nhận OTP'}
-              {!loading && <ArrowRight size={19} />}
+          <div className="security-note">
+            <ShieldCheck size={17} />
+            <span>Hệ thống được bảo vệ bằng xác thực hai yếu tố.</span>
+          </div>
+
+          <div className="auth-switch">
+            Chưa có tài khoản?{' '}
+            <button type="button" onClick={() => navigate('/register')}>
+              Đăng ký ngay
             </button>
+          </div>
+        </div>
 
-            <button
-              type="button"
-              className={styles.backButton}
-              onClick={() => {
-                setOtpMode(false)
-                setOtp('')
-                setChallengeId('')
-                setError('')
-              }}
-            >
-              Quay lại đăng nhập
-            </button>
-          </form>
-        )}
-
-        <footer className={styles.footer}>
-          SecureAuth-TOTP · Two-Factor Authentication
+        <footer className="login-footer">
+          <p>SecureAuth-TOTP · Two-Factor Authentication</p>
+          <span>© 2026 SecureAuth-TOTP</span>
         </footer>
       </section>
     </main>

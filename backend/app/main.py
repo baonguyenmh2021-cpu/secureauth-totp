@@ -11,7 +11,7 @@ from app.modules.auth.router import router as auth_router
 from app.modules.two_factor.router import router as two_factor_router
 from app.modules.security_lab.defenses.rate_limiter import decode_identifier_key
 from app.modules.security_lab.service import SecurityAdapter
-
+from app.modules.security_lab.router import router as security_router
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -34,7 +34,7 @@ app = FastAPI(
 )
 app.include_router(auth_router)
 app.include_router(two_factor_router)
-
+app.include_router(security_router)
 
 @app.get("/api/health", tags=["System"])
 def health_check():

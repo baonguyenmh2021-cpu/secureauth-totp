@@ -136,41 +136,77 @@ class AuthService:
         self._db = db
         self._security = security
         self._users = UserRepository(db)
-
     def register(self, request: RegisterRequest, context: RequestContext) -> RegisterResult:
         """Register a normal account, never enroll TOTP or issue a session."""
         if self._security is None or self._db.in_transaction():
             return AuthFailure("SERVICE_UNAVAILABLE")
+
         try:
             with self._db.begin():
                 try:
-                    # A savepoint lets a uniqueness race fail without losing
-                    # the surrounding transaction and mandatory failure audit.
                     with self._db.begin_nested():
                         user = self._users.create(
-                            username=request.username, email=str(request.email),
-                            password_hash=hash_password(request.password.get_secret_value()),
+                            username=request.username,
+                            email=str(request.email),
+                            password_hash=hash_password(
+                                request.password.get_secret_value()
+                            ),
                         )
                 except IntegrityError as exc:
                     diag = getattr(exc.orig, "diag", None)
-                    if (getattr(exc.orig, "sqlstate", None) != "23505" or
-                        getattr(diag, "constraint_name", None) not in
-                            {"users_username_key", "users_email_key"}):
+                    if (
+                        getattr(exc.orig, "sqlstate", None) != "23505"
+                        or getattr(diag, "constraint_name", None)
+                        not in {"users_username_key", "users_email_key"}
+                    ):
                         raise
-                    self._security.record_event(self._db, user_id=None, context=context,
-                        event_type="REGISTER_FAILED", outcome="FAILED", reason="ACCOUNT_CONFLICT")
+
+                    self._security.record_event(
+                        self._db,
+                        user_id=None,
+                        context=context,
+                        event_type="REGISTER_FAILED",
+                        outcome="FAILED",
+                        reason="ACCOUNT_CONFLICT",
+                    )
                     result: RegisterResult = AuthFailure("ACCOUNT_CONFLICT")
                 else:
-                    self._security.record_event(self._db, user_id=user.id, context=context,
-                        event_type="REGISTER_SUCCESS", outcome="SUCCESS")
-                    result = Registered(RegisterResponse(id=str(user.id), username=user.username,
-                                                         email=user.email))
+                    self._security.record_event(
+                        self._db,
+                        user_id=user.id,
+                        context=context,
+                        event_type="REGISTER_SUCCESS",
+                        outcome="SUCCESS",
+                    )
+                    result = Registered(
+                        RegisterResponse(
+                            id=str(user.id),
+                            username=user.username,
+                            email=user.email,
+                        )
+                    )
+
                 self._db.flush()
-            return result  # commit succeeded
-        except SQLAlchemyError:
+
+            return result
+
+        except SQLAlchemyError as exc:
+            orig = getattr(exc, "orig", None)
+            diag = getattr(orig, "diag", None)
+
+            print(
+                "[REGISTER SQL ERROR]",
+                "exception_type=", type(exc).__name__,
+                "original_type=", type(orig).__name__ if orig else None,
+                "sqlstate=", getattr(orig, "sqlstate", None),
+                "constraint=", getattr(diag, "constraint_name", None),
+                "table=", getattr(diag, "table_name", None),
+                "column=", getattr(diag, "column_name", None),
+                flush=True,
+            )
             return AuthFailure("SERVICE_UNAVAILABLE")
+
         except Exception:
-            # Do not expose exception strings (SQL/driver errors can contain values).
             return AuthFailure("INTERNAL_SERVER_ERROR")
 
     def login(self, request: LoginRequest, context: RequestContext, *,

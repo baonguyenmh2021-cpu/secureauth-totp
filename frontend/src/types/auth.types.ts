@@ -4,6 +4,18 @@ export interface LoginRequest {
   password: string
 }
 
+export interface RegisterRequest {
+  username: string
+  email: string
+  password: string
+}
+
+export interface RegisterResponse {
+  id: string
+  username: string
+  email: string
+}
+
 export interface AuthenticatedUser {
   id: string
   username: string
@@ -12,6 +24,8 @@ export interface AuthenticatedUser {
   two_factor_enabled: boolean
   auth_level: 'PASSWORD' | 'TOTP'
 }
+
+export type AuthUser = AuthenticatedUser
 
 export interface AuthenticatedResponse {
   status: 'AUTHENTICATED'
@@ -35,8 +49,11 @@ export interface VerifyOTPRequest {
   otp: string
 }
 
-export interface ApiError {
+export interface AuthError {
   code: string
   message: string
   request_id?: string
+  retry_after?: number
 }
+
+export type ApiError = AuthError
