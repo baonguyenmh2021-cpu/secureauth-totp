@@ -41,6 +41,9 @@ class TOTPMatchResult:
     matched_step: int | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.status, TOTPMatchStatus):
+            raise ValueError("Invalid TOTP match status")
+
         if self.status is TOTPMatchStatus.MATCHED:
             if type(self.matched_step) is not int or self.matched_step < 0:
                 raise ValueError("MATCHED result requires a non-negative integer matched_step")

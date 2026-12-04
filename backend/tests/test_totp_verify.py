@@ -172,3 +172,12 @@ def test_totp_match_result_invariants():
         TOTPMatchResult(status=TOTPMatchStatus.NO_MATCH, matched_step=0)
     with pytest.raises(ValueError):
         TOTPMatchResult(status=TOTPMatchStatus.AMBIGUOUS, matched_step=1)
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["UNKNOWN", "MATCHED", "NO_MATCH", None, 123, True],
+)
+def test_totp_match_result_invalid_status(status):
+    with pytest.raises(ValueError, match="Invalid TOTP match status"):
+        TOTPMatchResult(status=status, matched_step=None)
