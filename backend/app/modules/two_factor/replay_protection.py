@@ -21,7 +21,7 @@ def is_new_step(matched_step: int, last_used_time_step: int) -> bool:
     return matched_step > last_used_time_step
 
 
-LoginOtpStatus = Literal["VERIFIED", "INVALID_OTP", "REPLAY", "INVALID_CHALLENGE"]
+LoginOtpStatus = Literal["VERIFIED", "INVALID_OTP", "AMBIGUOUS", "REPLAY", "INVALID_CHALLENGE"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,5 +32,5 @@ class LoginOtpResult:
     def __post_init__(self) -> None:
         if self.status == "VERIFIED":
             validate_step(self.matched_step)
-        elif self.status not in ("INVALID_OTP", "REPLAY", "INVALID_CHALLENGE") or self.matched_step is not None:
+        elif self.status not in ("INVALID_OTP", "AMBIGUOUS", "REPLAY", "INVALID_CHALLENGE") or self.matched_step is not None:
             raise ValueError("invalid OTP verification result")

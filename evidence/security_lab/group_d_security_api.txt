@@ -44,18 +44,18 @@ starlette: 1.10.0
 httpx: 0.29.0
 
 Final pytest output:
-........................................................................ [ 17%]
-........................................................................ [ 35%]
-........................................................................ [ 52%]
-........................................................................ [ 70%]
-........................................................................ [ 88%]
-................................................                         [100%]
-============================== warnings summary ===============================
-.venv\Lib\site-packages\fastapi\testclient.py:1
-  C:\Users\Admin\source\AN_TOAN_THONG_TIN\secureauth-totp\backend\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
-    from starlette.testclient import TestClient as TestClient  # noqa
-
--- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+........................................................................ [ 17%]
+........................................................................ [ 35%]
+........................................................................ [ 52%]
+........................................................................ [ 70%]
+........................................................................ [ 88%]
+................................................                         [100%]
+============================== warnings summary ===============================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  C:\Users\Admin\source\AN_TOAN_THONG_TIN\secureauth-totp\backend\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
 408 passed, 1 warning in 349.74s (0:05:49)
 
 SHA256 of current implementation, D tests and database fixtures/DDL:

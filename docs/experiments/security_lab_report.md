@@ -1,5 +1,24 @@
 # Security Lab Report – TOTP Guessing, Rate Limiting, Clock Drift & Replay
 
+## Cập nhật tích hợp BE-03 — 04/12/2026
+
+- Baseline develop: `7601afc`.
+- Nguồn TV5: `383e392`; Group D commit `22e082a`.
+- Tích hợp trực tiếp trên `feature/security-lab`.
+- Bảo toàn Authentication B10, TOTP BE-01 và Two-Factor BE-02.
+- Adapter/logger sử dụng contract B10; Group D giữ 5 GET APIs.
+- Targeted regression: 527 passed, 1 warning, 185.01s.
+- Full regression: 1093 passed, 1 warning, 208.92s.
+- Số test bổ sung: 99.
+- DB kiểm thử: secureauth_test, role secureauth_app.
+
+Các đoạn bàn giao trước BE-03 là minh chứng lịch sử.
+Interface adapter/audit trong phần đồng bộ TV2-TV5 cũ
+không thay thế contract D10 v0.9.
+
+Kết quả trên là QA tích hợp, không phải số liệu measured Group E.
+Activation Guard tiếp tục CLOSED; owner review còn chờ.
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Mã tài liệu | D28 |
@@ -126,7 +145,7 @@ Lệnh hồi quy chạy từ `backend/`:
 
 Các đoạn bàn giao A/B/C/D ngày 02–03/12 phía trên mô tả trạng thái tại thời điểm nghiệm thu; cập nhật sau merge TV2 bên dưới thay thế các ghi chú còn chờ mã OTP-login. Evidence cũ được giữ nguyên, không sửa hash hoặc kết quả lịch sử.
 
-### Đồng bộ TV2 và TV5 ngày 04/12/2026
+### Đồng bộ TV2 và TV5 ngày 04/12/2026 (snapshot lịch sử trước BE-03)
 
 Base commit sau merge `origin/feature/auth-backend`: `ed24712`. TV2 đã thêm verify OTP bằng TV4, consume challenge và cấp TOTP session trong cùng transaction. TV5 chỉ sửa adapter/logger cùng test/tài liệu; không thay luồng nghiệp vụ TV2 hoặc DDL.
 

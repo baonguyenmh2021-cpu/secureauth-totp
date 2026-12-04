@@ -22,7 +22,7 @@ from app.modules.auth.service import AuthFailure, AuthService, OTPRequired, Requ
 from app.modules.security_lab.defenses.security_logger import canonical_event
 from app.modules.security_lab.router import router as security_router
 from app.modules.security_lab.service import SecurityAdapter
-from app.modules.totp import generate_totp, match_totp_step
+from app.modules.totp import TOTPMatchStatus, generate_totp, match_totp
 from app.modules.two_factor.encryption import encrypt_secret
 from tests.security_lab.test_auth_security import account, KEY, FERNET, PASSWORD
 
@@ -42,7 +42,7 @@ def issue(lab_db, name, adapter, monkeypatch):
         now = database_now(db)
     monkeypatch.setattr("app.modules.two_factor.service.database_now", lambda db: now)
     otp = generate_totp(RAW, timestamp=now.timestamp())
-    assert match_totp_step(RAW, otp, timestamp=now.timestamp(), window=1) is not None
+    assert match_totp(RAW, otp, timestamp=now.timestamp(), window=1).status is TOTPMatchStatus.MATCHED
     return result.challenge, otp, now
 
 
@@ -66,9 +66,9 @@ def verify(lab_db, ready, *, token=None, otp=None, context=None):
 
 
 @pytest.mark.parametrize("event_type,outcome,reason,expected", [
-    ("OTP_SUCCESS", "SUCCESS", None, "OTP_VERIFIED"),
-    ("OTP_FAILED", "FAILED", "INVALID_CHALLENGE", "CHALLENGE_REJECTED"),
-    ("OTP_FAILED", "FAILED", "OTP_REPLAY", "OTP_REPLAY_REJECTED"),
+    ("LOGIN_SUCCESS", "SUCCESS", None, "LOGIN_SUCCESS"),
+    ("CHALLENGE_REJECTED", "FAILED", "INVALID_CHALLENGE", "CHALLENGE_REJECTED"),
+    ("OTP_REPLAY_REJECTED", "FAILED", "OTP_REPLAY", "OTP_REPLAY_REJECTED"),
 ])
 def test_tv2_audit_semantics_are_canonical(event_type, outcome, reason, expected):
     assert canonical_event(event_type, outcome, reason)[0] == expected
@@ -84,7 +84,7 @@ def test_success_and_consumed_challenge_reuse(lab_db, ready):
         assert db.scalar(select(func.count()).select_from(AuthSession).where(
             AuthSession.auth_challenge_id == challenge.id)) == 1
         assert set(db.scalars(select(SecurityLog.event_type).where(
-            SecurityLog.request_id == request.request_id))) == {"OTP_VERIFIED", "LOGIN_SUCCESS"}
+            SecurityLog.request_id == request.request_id))) == {"LOGIN_SUCCESS"}
         assert db.scalar(select(LoginAttempt.outcome).where(LoginAttempt.request_id == request.request_id)) == "SUCCESS"
     assert verify(lab_db, ready) == AuthFailure("INVALID_CHALLENGE")
 
@@ -95,7 +95,7 @@ def test_expected_failures_persist_attempt_and_canonical_audit(lab_db, ready, mo
     otp = ready[4]
     if mode == "unknown": token = "Z" * 43
     if mode == "wrong":
-        otp = next(f"{i:06d}" for i in range(4) if match_totp_step(RAW, f"{i:06d}", timestamp=ready[5].timestamp(), window=1) is None)
+        otp = next(f"{i:06d}" for i in range(4) if match_totp(RAW, f"{i:06d}", timestamp=ready[5].timestamp(), window=1).status is TOTPMatchStatus.NO_MATCH)
         code, reason, expected = "INVALID_OTP", "INVALID_OTP", "OTP_VERIFICATION_FAILED"
     with lab_db.session() as db, db.begin():
         challenge = db.get(AuthChallenge, ready[3].challenge_id)
@@ -105,7 +105,9 @@ def test_expected_failures_persist_attempt_and_canonical_audit(lab_db, ready, mo
         elif mode == "revoked": challenge.revoked_at = database_now(db)
         elif mode == "replay":
             row = db.scalar(select(TotpCredential).where(TotpCredential.user_id == ready[0]))
-            row.last_used_time_step = match_totp_step(RAW, otp, timestamp=ready[5].timestamp(), window=1)
+            match = match_totp(RAW, otp, timestamp=ready[5].timestamp(), window=1)
+            assert match.status is TOTPMatchStatus.MATCHED
+            row.last_used_time_step = match.matched_step
             code, reason, expected = "INVALID_OTP", "OTP_REPLAY", "OTP_REPLAY_REJECTED"
     request = ctx()
     assert verify(lab_db, ready, token=token, otp=otp, context=request) == AuthFailure(code)
@@ -118,7 +120,7 @@ def test_expected_failures_persist_attempt_and_canonical_audit(lab_db, ready, mo
 
 
 def test_five_failures_then_block_before_verifier(lab_db, ready, monkeypatch):
-    wrong = next(f"{i:06d}" for i in range(4) if match_totp_step(RAW, f"{i:06d}", timestamp=ready[5].timestamp(), window=1) is None)
+    wrong = next(f"{i:06d}" for i in range(4) if match_totp(RAW, f"{i:06d}", timestamp=ready[5].timestamp(), window=1).status is TOTPMatchStatus.NO_MATCH)
     for _ in range(5):
         assert verify(lab_db, ready, otp=wrong) == AuthFailure("INVALID_OTP")
     monkeypatch.setattr("app.modules.two_factor.service.TwoFactorService.verify_login_otp",
@@ -145,7 +147,7 @@ def test_unknown_challenges_use_ip_only_and_block_at_thirty(lab_db, ready):
 
 @pytest.mark.parametrize("scope", ["PASSWORD", "ENROLLMENT", None])
 def test_login_gate_rejects_non_otp_scope(scope):
-    with pytest.raises(ValueError, match="OTP scope"):
+    with pytest.raises(TypeError, match="scope"):
         SecurityAdapter(KEY).check_otp(None, user_id=1, context=ctx(), scope=scope)
 
 
@@ -197,7 +199,7 @@ def test_http_verify_session_reads_security_and_logout(lab_db, ready, monkeypatc
         assert client.get("/api/auth/me").status_code == 200
         history = client.get("/api/security/history")
         assert history.status_code == 200
-        assert "OTP_VERIFIED" in {item["event_type"] for item in history.json()["items"]}
+        assert "LOGIN_SUCCESS" in {item["event_type"] for item in history.json()["items"]}
         assert client.get("/api/security/statistics").json()["login_success"] == 1
         assert client.post("/api/auth/logout", json={}, headers=headers).status_code == 204
         assert client.get("/api/security/history").status_code == 401

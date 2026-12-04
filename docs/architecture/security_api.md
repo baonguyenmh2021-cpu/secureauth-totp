@@ -1,11 +1,17 @@
 # Security API, Rate Limiting & Logging Contract
 
+> **Cập nhật BE-03 — 04/12/2026:** Tích hợp Group D trên
+> baseline B10 + BE-01 + BE-02 (`7601afc`).
+> Targeted regression: 527 PASS; full regression: 1093 PASS.
+> Các kết quả trước BE-03 là snapshot lịch sử.
+> Chưa nghiệm thu Group E, deployment hoặc mở activation gate.
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Mã tài liệu | D10 |
 | Owner | TV5 – Đặng Nhật Thanh |
-| Phiên bản | 0.8 – 04/12/2026 |
-| Trạng thái | Đã đồng bộ adapter/audit với OTP-login TV2 sau merge; D01–D05 đã QA độc lập; gate Enable giữ đóng |
+| Phiên bản | 0.9 – 04/12/2026 |
+| Trạng thái | BE-03 technical QA PASS; owner review pending; activation CLOSED |
 | Phối hợp | TV2 Auth, TV4 2FA, TV6 Database, TV3 Frontend |
 
 **Review TV3 ngày 04/12/2026:** Theo xác nhận của người dùng, TV3 đã review và đồng ý schema/API phần D. D06 hoàn thành. Xác nhận này áp dụng contract giao tiếp frontend/backend; không thay thế kiểm thử giao diện frontend, kết quả thực nghiệm E hoặc review mở activation gate.
@@ -55,13 +61,13 @@ Adapter tại `security_lab/service.py`, dùng limiter/logger/repository TV5 và
 | check_otp | Bổ sung cho TV2 login OTP; user_id=None chỉ kiểm IP |
 | record_invalid_challenge | Bổ sung cho TV2; cập nhật OTP IP-only và attempt |
 
-Giữ chữ ký hiện có của AuthSecurityPort/LifecycleSecurityPort. Sau merge TV2 ngày 04/12, check_otp nhận thêm scope="OTP" tương thích LoginOtpSecurityPort và từ chối scope khác; trả PasswordGate. Các caller cũ không truyền scope vẫn hoạt động. Không duy trì thêm public interface begin_attempt/finish_attempt song song.
+Giữ contract B10 của AuthSecurityPort, LifecycleSecurityPort và LoginOtpSecurityPort. check_otp chỉ nhận user_id và context; scope OTP được xác định nội bộ, không nhận tham số scope.
 
 Chữ ký adapter hiện đã triển khai cho TV2:
 
 ```python
 def check_otp(self, db: Session, *, user_id: int | None,
-              context: RequestContext, scope: Literal["OTP"] = "OTP") -> PasswordGate: ...
+              context: RequestContext) -> PasswordGate: ...
 
 def record_invalid_challenge(self, db: Session, *, context: RequestContext,
                              outcome: Literal["FAILED", "BLOCKED"]) -> None: ...
@@ -69,7 +75,7 @@ def record_invalid_challenge(self, db: Session, *, context: RequestContext,
 
 `record_invalid_challenge` cần admission IP-only của `check_otp(user_id=None)` trong cùng transaction. Challenge lỗi trả INVALID_CHALLENGE hoặc RATE_LIMITED; không có outcome SUCCESS. Scope re-auth: setup dùng PASSWORD, enable dùng PASSWORD + ENROLLMENT, disable dùng PASSWORD + OTP; status/cancel không tiêu thụ lượt verify.
 
-TV2 hiện gọi `record_otp(user_id=None, scope="OTP", outcome="FAILED"/"BLOCKED")` cho challenge không xác định; adapter hỗ trợ trực tiếp bằng admission hiện có. Khi lookup không có user, admission chỉ gồm IP. Nếu user bị xóa sau lookup, giữ nguyên các key đã khóa nhưng attempt/audit không ghi FK user đã xóa. Không lấy thêm key, không cho user None ghi SUCCESS hoặc scope ENROLLMENT. `record_invalid_challenge` vẫn giữ cho caller IP-only cũ.
+Challenge chưa xác định sử dụng `record_invalid_challenge()` sau admission IP-only. `record_otp()` yêu cầu user_id hợp lệ. Nếu account đã xác định biến mất sau admission, AuthService rollback root transaction qua `_OtpAdmissionLost`; không đổi admission hoặc ghi stale FK.
 
 Deduplicate/sort keys theo `(scope, scope_key)`; với từng key, upsert rồi SELECT FOR UPDATE theo cùng thứ tự. Khóa chung: RateLimit → User → Credential → Challenge → Session. Lấy giờ UTC mới bằng clock_timestamp() sau lock, giữ khóa tới outer commit/rollback. Admission context gắn transaction + request UUID; record phải có admission, không tăng counter hai lần cho cùng request/type; dọn context cuối transaction.
 
@@ -89,7 +95,7 @@ Replay dùng chung credential last_used_time_step, chỉ nhận step mới hơn.
 
 - Writer chỉ nhận user_id nội bộ, UUID server, canonical peer IP, thời gian có timezone và event/outcome/reason theo allowlist cặp hợp lệ. Chuẩn hóa thời gian UTC; không có tham số body/metadata/password/OTP/secret/token.
 - Tên cũ LOGIN_FAILED/LOGIN_PASSWORD_FAILED → PASSWORD_FAILED; CHALLENGE_CREATED/OTP_REQUIRED → OTP_CHALLENGE_ISSUED; OTP_FAILED → OTP_VERIFICATION_FAILED; TOTP_ENABLED/2FA_ENABLED → TWO_FACTOR_ENABLE; TOTP_DISABLED/2FA_DISABLED → TWO_FACTOR_DISABLE. CHALLENGE_EXPIRED → CHALLENGE_REJECTED + INVALID_CHALLENGE; reason REPLAY → OTP_REPLAY.
-- RATE_LIMIT_TRIGGERED/RATE_LIMIT_BLOCKED thiếu scope nên vẫn bị từ chối. Sau merge TV2, alias OTP_SUCCESS SUCCESS/None được chuẩn hóa thành **OTP_VERIFIED**, tách khỏi LOGIN_SUCCESS để không trùng audit hoặc tăng sai bộ đếm đăng nhập. OTP_FAILED FAILED/INVALID_CHALLENGE thành CHALLENGE_REJECTED; FAILED/OTP_REPLAY (hoặc REPLAY) thành OTP_REPLAY_REJECTED; FAILED/INVALID_OTP thành OTP_VERIFICATION_FAILED. Tổ hợp khác vẫn bị từ chối. UNAUTHORIZED_ACCESS FAILED nhận reason UNAUTHENTICATED/FORBIDDEN.
+- RATE_LIMIT_TRIGGERED/RATE_LIMIT_BLOCKED thiếu scope vẫn bị từ chối. B10 ghi LOGIN_SUCCESS khi OTP-login thành công; không phát thêm OTP_SUCCESS/OTP_VERIFIED. AuthService ghi trực tiếp CHALLENGE_REJECTED, OTP_VERIFICATION_FAILED, OTP_REPLAY_REJECTED hoặc OTP_BLOCKED theo kết quả nghiệp vụ. AMBIGUOUS trả INVALID_OTP và audit OTP_VERIFICATION_FAILED; không cấp session hoặc consume challenge.
 - Mỗi root transaction chỉ có một audit request UUID/IP. Khi có admission, audit phải cùng RequestContext. Attempt giữ unique(request_id,attempt_type); event khác nhau trong cùng request được phép, cùng canonical event bị từ chối.
 - Với READ COMMITTED theo engine hiện tại, writer lấy pg_advisory_xact_lock theo SHA256 namespace + request UUID rồi kiểm tra request_id/event_type trước INSERT. Caller giữ thứ tự khóa nghiệp vụ và User anchor; không lấy thêm limiter key sau audit hoặc tái sử dụng UUID cho request khác. Mỗi write lấy lại khóa để an toàn khi savepoint rollback. Root commit/rollback dọn binding; nested rollback không mất context.
 - Chống event trùng áp dụng khi mọi writer dùng adapter TV5; không bổ sung UNIQUE DDL hoặc bảo vệ trước SQL ghi trực tiếp ngoài adapter. Lỗi writer phải propagate để outer service rollback; không tự commit hoặc fallback ghi dữ liệu nhạy cảm ra console/file.

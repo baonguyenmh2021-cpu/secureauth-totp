@@ -1,4 +1,4 @@
-"""TV2 HTTP boundary. OTP verification and real TV5 wiring remain integration gates."""
+"""TV2 HTTP boundary; OTP login uses TV4 and the trusted TV5 adapter."""
 from datetime import datetime, timezone
 from math import ceil
 from typing import Annotated
@@ -165,7 +165,17 @@ def login(body: LoginRequest, request: Request, response: Response, db: DbSessio
     return _failure(request, result)
 
 
-@router.post("/verify-otp", response_model=AuthenticatedResponse)
+@router.post("/verify-otp", response_model=AuthenticatedResponse, responses={
+    401: {"model": ErrorResponse, "description": "Invalid challenge or OTP"},
+    403: {"model": ErrorResponse, "description": "Origin or CSRF rejected"},
+    409: {"model": ErrorResponse, "description": "Already authenticated"},
+    415: {"model": ErrorResponse, "description": "Expected application/json"},
+    422: {"model": ValidationErrorResponse, "description": "Sanitized validation error"},
+    429: {"model": RateLimitErrorResponse, "description": "Rate limited", "headers": {
+        "Retry-After": {"schema": {"type": "integer", "minimum": 1}}}},
+    500: {"model": ErrorResponse, "description": "Internal error"},
+    503: {"model": ErrorResponse, "description": "Service unavailable"},
+})
 def verify_otp(body: VerifyOTPRequest, request: Request, response: Response, db: DbSession, security: Security):
     key = settings.TOTP_ENCRYPTION_KEY
     result = AuthService(db, security).verify_otp(body, request_context(request),

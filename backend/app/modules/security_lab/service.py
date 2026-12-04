@@ -100,24 +100,11 @@ class SecurityAdapter:
         gates = self._admit(db, context, {"PASSWORD": password, scope: otp})
         return ReauthGates(gates["PASSWORD"], gates[scope])
 
-    def check_otp(self, db, *, user_id, context, scope="OTP"):
-        if scope != "OTP":
-            raise ValueError("Login admission requires OTP scope")
+    def check_otp(self, db, *, user_id, context):
         keys = self._limiter.otp_keys(user_id, context.ip_address)
         return self._admit(db, context, {"OTP": keys})["OTP"]
 
     def record_otp(self, db, *, user_id, context, scope, outcome):
-        if user_id is None:
-            if scope != "OTP" or outcome not in {"FAILED", "BLOCKED"}:
-                raise ValueError("Unknown challenge cannot succeed")
-            # TV2 may discover an account was deleted after the initial lookup.
-            # Retain exactly the already locked keys, but never write a stale FK.
-            admission = db.info.get(_STATE)
-            keys = (admission.groups.get("OTP") if admission is not None else None)
-            if keys is None:
-                raise RuntimeError("No OTP admission for unknown challenge")
-            self._finish(db, context, "OTP", keys, outcome)
-            return
         if type(user_id) is not int or user_id <= 0:
             raise ValueError("Expected internal user ID")
         keys = self._limiter.otp_keys(user_id, context.ip_address, scope)

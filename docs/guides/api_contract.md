@@ -1,5 +1,11 @@
 # System API Contract – Consolidated
 
+> **BE-03 — 04/12/2026:** Security Read APIs đã qua regression
+> trên baseline B10 + BE-01 + BE-02.
+> 527 targeted PASS; 1093 full PASS.
+> D10 v0.9 là contract Security hiện hành.
+> Tài liệu D25 vẫn chờ owner sign-off và API Freeze.
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Mã tài liệu | D25 |
@@ -97,9 +103,9 @@ Enrollment TTL 300s là baseline TV4 V3, chưa được xác nhận trong DEC-AU
 
 ## 7. Security APIs – triển khai TV5 và chờ nghiệm thu
 
-**Tiến độ 04/12/2026:** Đã triển khai 5 GET Security/Lab và đăng ký router trong main.py; **82 case QA độc lập phần D đạt** trên secureauth_test. Schema chi tiết tại [D10 v0.8 phần API đọc](../architecture/security_api.md#4-api-đọc). Sau merge TV2, `/api/auth/verify-otp` đã có luồng thật qua TV4; adapter TV5 đã nhận scope OTP/user_id None và chuẩn hóa audit tương thích. Test mới dùng credential synthetic được mã hóa, verifier/limiter/session thật, có HTTP verify → me → Security history/statistics → logout. TV3 đã review và đồng ý schema/API phần D theo xác nhận người dùng ngày 04/12; gate HTTP Enable giữ đóng.
+**Tiến độ BE-03:** 5 GET Security/Lab đã tích hợp và qua full regression. Adapter/logger bảo toàn B10; OTP verification dùng Typed Result BE-02. Schema Group D không thay đổi. TV3 đã đồng ý schema phần D theo xác nhận lịch sử của người dùng; review liên owner và nghiệm thu giao diện vẫn còn chờ. Xem [D10 v0.9](../architecture/security_api.md#4-api-đọc).
 
-Hồi quy sau merge đạt **460 PASS, 1 warning trong 282.68 giây**; evidence `evidence/security_lab/group_b_otp_integration.txt`. Đây là kiểm chứng tích hợp trong lab/DB test; không phải kết quả deployment hoặc số liệu đo phần E.
+Hồi quy lịch sử trước BE-03 đạt **460 PASS, 1 warning trong 282.68 giây**; evidence `evidence/security_lab/group_b_otp_integration.txt`. Đây là kiểm chứng tích hợp trong lab/DB test; không phải kết quả deployment hoặc số liệu đo phần E.
 
 Kết quả ngày 03/12 trước merge TV2: A/B/C/D cùng Auth/2FA đạt **408 PASS, 1 warning trong 349.74 giây**. DB cases chỉ dùng secureauth_test với schema QA riêng. Evidence `group_d_security_api.txt` giữ nguyên trạng thái tại thời điểm đó; test HTTP OTP-login thật được bổ sung trong cập nhật 04/12. Chưa có measured artifact phần E.
 

@@ -27,14 +27,14 @@ def test_invalid_step(bad, position):
 
 
 @pytest.mark.parametrize("status,step", [("VERIFIED", 0), ("VERIFIED", 1),
-    ("INVALID_OTP", None), ("REPLAY", None), ("INVALID_CHALLENGE", None)])
+    ("INVALID_OTP", None), ("AMBIGUOUS", None), ("REPLAY", None), ("INVALID_CHALLENGE", None)])
 def test_result_shape(status, step):
     result = LoginOtpResult(status, step)
     assert result.status == status and result.matched_step == step
 
 
 @pytest.mark.parametrize("status,step", [("VERIFIED", None), ("VERIFIED", True),
-    ("VERIFIED", -1), ("REPLAY", 1), ("INVALID_OTP", 0), ("OTHER", None)])
+    ("VERIFIED", -1), ("REPLAY", 1), ("INVALID_OTP", 0), ("AMBIGUOUS", 0), ("OTHER", None)])
 def test_result_rejects_invalid_shape(status, step):
     with pytest.raises(ValueError):
         LoginOtpResult(status, step)
@@ -145,12 +145,19 @@ def test_decryption_error_not_wrong_otp(db, key, monkeypatch, which):
         assert credential(db, uid).last_used_time_step == 0
 
 
-def test_ambiguous_core_result_rejected(db, key, monkeypatch):
+@pytest.mark.parametrize("status,expected", [("NO_MATCH", "INVALID_OTP"), ("AMBIGUOUS", "AMBIGUOUS")])
+def test_typed_core_failure_rejected(db, key, monkeypatch, status, expected):
+    from app.modules.totp import TOTPMatchResult, TOTPMatchStatus
     uid, issued, _, otp, _, _ = login_case(db, key, monkeypatch)
-    monkeypatch.setattr("app.modules.two_factor.service.match_totp_step", lambda *args, **kwargs: None)
+    before = set(db.scalars(select(AuthSession.token_digest).where(AuthSession.user_id == uid)))
+    db.commit()
+    match = TOTPMatchResult(TOTPMatchStatus(status))
+    monkeypatch.setattr("app.modules.two_factor.service.match_totp", lambda *args, **kwargs: match)
     with db.begin():
-        assert verify(db, key, uid, issued.token, otp) == LoginOtpResult("INVALID_OTP")
+        assert verify(db, key, uid, issued.token, otp) == LoginOtpResult(expected)
         assert credential(db, uid).last_used_time_step == 0
+        assert db.get(AuthChallenge, issued.challenge_id).consumed_at is None
+        assert set(db.scalars(select(AuthSession.token_digest).where(AuthSession.user_id == uid))) == before
 
 
 def test_outer_success_savepoint_rollback(db, key, monkeypatch):

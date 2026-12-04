@@ -1,5 +1,12 @@
 # TOTP Security – Threat Model, Rate Limiting và Security Lab
 
+> **Cập nhật BE-03 — 04/12/2026:** Group D đã tích hợp
+> với Authentication B10 và Typed Result BE-02.
+> Full regression đạt 1093 PASS.
+> Contract triển khai hiện hành xem D10 v0.9;
+> các bảng thiết kế ban đầu bên dưới được giữ để truy vết.
+> Chưa có kết quả measured Group E; activation gate CLOSED.
+
 > **D02 – Tài liệu lý thuyết bảo mật TOTP**  
 > Dự án: SecureAuth-TOTP · ĐT16 – An toàn thông tin  
 > Phiên bản: 0.2 · Ngày: 2026-11-30  
