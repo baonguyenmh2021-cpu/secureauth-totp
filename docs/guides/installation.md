@@ -1,5 +1,15 @@
 # Installation & Local Development Guide
 
+> **Cập nhật BE-04 — 05/12/2026 (ICT):** bổ sung yêu cầu cấu hình security keys. Hướng dẫn Foundation bên dưới vẫn là draft; không coi đây là xác nhận clean-clone hoặc deployment.
+
+### Cấu hình bảo mật bổ sung
+
+- Giữ `backend/.env` local, không ghi đè nếu đã cấu hình. Xem `backend/.env.example` để biết hướng dẫn tạo key cho môi trường mới; dùng `backend/.venv` hiện có.
+- `TOTP_ENCRYPTION_KEY`: Fernet canonical Base64URL, 32 byte key material; `SECURITY_IDENTIFIER_HMAC_KEY`: Base64URL canonical của 32 byte độc lập (có thể bỏ padding theo validator TV5). Sinh riêng bằng CSPRNG cho môi trường mới; giữ ổn định qua restart. Không gửi key, QR, token hay mật khẩu lên chat/Git.
+- Không tự thay key cũ: rotation cần kế hoạch migration/review của owner. Key Fernet hiện tại hợp lệ không chứng minh giải mã được tất cả credential lịch sử.
+- Runtime DB `secureauth_app`, QA DB `secureauth_test`, role đã xác minh `secureauth_app`; không chạy migration/stamp hoặc tạo lại DB chỉ để chạy readiness. TV6 Database Acceptance là BE-05 riêng.
+- `/api/health` báo ứng dụng đang chạy; `/api/health/db` chỉ kiểm kết nối cơ bản, không chứng minh schema acceptance. Không có env switch mở Activation Guard. Enable vẫn bị chặn khi chưa có quyết định rollout.
+
 | Thuộc tính | Giá trị |
 |---|---|
 | Mã tài liệu | D22 |
