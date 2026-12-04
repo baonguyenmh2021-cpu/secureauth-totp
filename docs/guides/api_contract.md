@@ -1,5 +1,15 @@
 # System API Contract – Consolidated
 
+> **Cập nhật BE-04 — 05/12/2026 (ICT):** TV2 Activation Readiness đã qua technical QA trên baseline `d40fd00` + 6 file BE-04; 1185 tests PASS. Chưa merge tại thời điểm lập bản cập nhật. Không thay đổi request/response schema, error codes hoặc public endpoints. D10 v0.9 và các số liệu BE-03 bên dưới là snapshot tại thời điểm tương ứng; D25 vẫn chờ owner sign-off và API Freeze.
+
+### Trạng thái triển khai Activation Guard (BE-04)
+
+- `POST /api/2fa/enable`: sau các kiểm tra HTTP và có cookie, guard CLOSED trả 503 `SERVICE_UNAVAILABLE` trước khi gọi service Enable; không xác nhận session hợp lệ ở chính nhánh guard này. Không cấp/thu hồi cookie hoặc ghi dữ liệu nghiệp vụ trong đường xử lý đã kiểm thử.
+- Không cookie: 401 `UNAUTHENTICATED` với request hợp lệ; trường approval lạ trong JSON: 422; approval qua header/query không mở guard. Các quy tắc Origin/CSRF/media/schema hiện hành vẫn áp dụng.
+- Setup, status, cancel-setup, disable và verify-otp không được đổi contract trong BE-04. Setup vẫn có thể tạo PENDING nếu thỏa điều kiện nghiệp vụ. Guard không phải công tắc vô hiệu hóa mọi chức năng 2FA.
+- Không có API/biến môi trường/client flag cấp quyền activation. Runtime server wiring truyền `activation_approved=False`. QA B10 chỉ mở gate trong app kiểm thử riêng, không phải phê duyệt rollout.
+- Xem [review BE-04](../reviews/TV2_BE04_REVIEW.md) và [evidence](../../evidence/be04/be04_regression_20261205.md).
+
 > **BE-03 — 04/12/2026:** Security Read APIs đã qua regression
 > trên baseline B10 + BE-01 + BE-02.
 > 527 targeted PASS; 1093 full PASS.

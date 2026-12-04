@@ -1,5 +1,15 @@
 # Security API, Rate Limiting & Logging Contract
 
+> **Cập nhật BE-04 — 05/12/2026 (ICT):** startup readiness đã được tích hợp và qua technical QA (1185 full PASS); D10 v0.9 giữ nguyên contract Security. Các kết quả BE-03 bên dưới là snapshot lịch sử. Chưa có owner sign-off mới, Group E measured artifacts, deployment QA hay activation approval.
+
+### Startup readiness (TV2 phối hợp TV4/TV5)
+
+- Lifespan reset adapter/readiness/guard trước startup; tạo `SecurityAdapter` thật từ HMAC key nếu có, rồi đánh giá canonical Fernet, HMAC và sự khác nhau của raw 32-byte key material. Không sinh hoặc đổi key khi startup.
+- HMAC thiếu: không có adapter; HMAC được cung cấp nhưng không hợp lệ: startup thất bại theo hành vi TV5 hiện tại. Fernet thiếu/sai hoặc key material trùng: readiness kỹ thuật không đạt; nếu HMAC hợp lệ, adapter vẫn được khởi tạo. Điều này không đồng nghĩa toàn bộ Auth/2FA bị vô hiệu hóa.
+- `technical_ready` chỉ là trạng thái cấu hình và adapter tại runtime, không chứng minh database, QA tổng thể hay giải mã credential lịch sử. `activation_ready` còn cần phê duyệt server-owned; hiện luôn CLOSED vì wiring truyền `False`.
+- `finally` reset cả ba state khi shutdown hoặc startup thất bại. Không đưa key/readiness vào Health response. Không thay đổi B10 signatures, counters, logging taxonomy hoặc 5 GET Security/Lab.
+- Xem [TV2 BE-04 review](../reviews/TV2_BE04_REVIEW.md).
+
 > **Cập nhật BE-03 — 04/12/2026:** Tích hợp Group D trên
 > baseline B10 + BE-01 + BE-02 (`7601afc`).
 > Targeted regression: 527 PASS; full regression: 1093 PASS.
