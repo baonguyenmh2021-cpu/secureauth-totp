@@ -21,7 +21,9 @@ function AuthStateProbe() {
 }
 
 describe('AuthContext session restoration', () => {
-  beforeEach(() => mocks.getCurrentUser.mockReset())
+  beforeEach(() => {
+    mocks.getCurrentUser.mockReset()
+  })
 
   it('distinguishes an expired session from a backend outage', async () => {
     mocks.getCurrentUser.mockRejectedValue({
