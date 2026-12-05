@@ -1,25 +1,33 @@
-
 import apiClient from './apiClient'
-
-export interface LoginHistoryItem {
-  id: string
-  event: string
-  outcome: string
-  ip_address: string | null
-  created_at: string
-}
-
-export interface LoginHistoryResponse {
-  items: LoginHistoryItem[]
-  total: number
-  limit: number
-  offset: number
-}
+import type {
+  ClockDriftResult,
+  RateLimitResult,
+  ReplayResult,
+  SecurityHistoryResponse,
+  SecurityStatistics,
+} from '../types/security.types'
 
 export const securityApi = {
-  getLoginHistory(limit = 20, offset = 0) {
-    return apiClient.get<LoginHistoryResponse>(
-      `/security/login-history?limit=${limit}&offset=${offset}`,
-    )
+  getHistory(limit = 20, cursor?: string) {
+    const params = new URLSearchParams({ limit: String(limit) })
+    if (cursor) params.set('cursor', cursor)
+
+    return apiClient.get<SecurityHistoryResponse>(`/security/history?${params.toString()}`)
+  },
+
+  getStatistics() {
+    return apiClient.get<SecurityStatistics>('/security/statistics')
+  },
+
+  getRateLimitResult() {
+    return apiClient.get<RateLimitResult>('/lab/results/rate-limit')
+  },
+
+  getClockDriftResult() {
+    return apiClient.get<ClockDriftResult>('/lab/results/clock-drift')
+  },
+
+  getReplayResult() {
+    return apiClient.get<ReplayResult>('/lab/results/replay')
   },
 }

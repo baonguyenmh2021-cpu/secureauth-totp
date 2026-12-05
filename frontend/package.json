@@ -8,6 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "lint": "oxlint",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "preview": "vite preview"
   },
   "dependencies": {

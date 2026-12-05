@@ -1,61 +1,76 @@
-
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  ShieldCheck,
-  Smartphone,
-  ArrowLeft,
-  QrCode,
-  RefreshCw,
-} from 'lucide-react'
-
-import {
-  totpApi,
-  type TotpStatus,
-  type TotpSetupResponse,
-} from '../../services/totpApi'
-import '../../App.css'
+import { KeyRound, RefreshCw, ShieldCheck } from 'lucide-react'
+import { PasswordInput } from '../../components/auth/PasswordInput'
+import { OTPInput } from '../../components/auth/OTPInput'
+import { EmptyState } from '../../components/common/EmptyState'
+import { ErrorMessage } from '../../components/common/ErrorMessage'
+import { LoadingSpinner } from '../../components/common/LoadingSpinner'
+import { QRCodeDisplay } from '../../components/security/QRCodeDisplay'
+import { TwoFactorStatus } from '../../components/security/TwoFactorStatus'
+import { DashboardLayout } from '../../layouts/DashboardLayout'
+import { useAuth } from '../../hooks/useAuth'
+import { useCountdown } from '../../hooks/useCountdown'
+import { getApiErrorMessage } from '../../services/apiErrors'
+import { totpApi } from '../../services/totpApi'
+import type { TotpSetupResponse, TotpStatus } from '../../types/totp.types'
 
 export default function TwoFactorSetupPage() {
   const navigate = useNavigate()
-
+  const { refreshSession } = useAuth()
   const [status, setStatus] = useState<TotpStatus | null>(null)
+  const [statusLoading, setStatusLoading] = useState(true)
   const [password, setPassword] = useState('')
   const [otp, setOtp] = useState('')
   const [setup, setSetup] = useState<TotpSetupResponse | null>(null)
+  const [expiresAt, setExpiresAt] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
+  const remaining = useCountdown(expiresAt)
 
-  async function loadStatus() {
+  const loadStatus = useCallback(async () => {
+    setStatusLoading(true)
     try {
       const response = await totpApi.getStatus()
       setStatus(response.data)
-    } catch {
-      setError('Không thể tải trạng thái TOTP. Vui lòng thử lại.')
+    } catch (loadError) {
+      setStatus(null)
+      setError(getApiErrorMessage(loadError, 'Không thể tải trạng thái TOTP.'))
+    } finally {
+      setStatusLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     void loadStatus()
-  }, [])
+  }, [loadStatus])
+
+  useEffect(() => {
+    if (setup && remaining === 0) {
+      setSetup(null)
+      setExpiresAt(null)
+      setPassword('')
+      setOtp('')
+      setError('Mã QR thiết lập đã hết hạn. Hãy hủy trạng thái chờ nếu cần và tạo một thiết lập mới.')
+      void loadStatus()
+    }
+  }, [setup, remaining, loadStatus])
 
   async function handleSetup(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
     setSuccess('')
     setLoading(true)
-
     try {
       const response = await totpApi.setup(password)
       setSetup(response.data)
+      setExpiresAt(Date.now() + response.data.expires_in * 1000)
       setPassword('')
       setOtp('')
       await loadStatus()
-    } catch (err: any) {
-      setError(
-        err.response?.data?.message || 'Không thể tạo thiết lập TOTP.',
-      )
+    } catch (setupError) {
+      setError(getApiErrorMessage(setupError, 'Không thể tạo thiết lập TOTP.'))
     } finally {
       setLoading(false)
     }
@@ -65,26 +80,23 @@ export default function TwoFactorSetupPage() {
     event.preventDefault()
     setError('')
     setSuccess('')
-
-    if (!/^\d{6}$/.test(otp)) {
+    if (!/^[0-9]{6}$/.test(otp)) {
       setError('Mã OTP phải gồm đúng 6 chữ số.')
       return
     }
 
     setLoading(true)
-
     try {
       await totpApi.enable(password, otp)
       setSetup(null)
+      setExpiresAt(null)
       setPassword('')
       setOtp('')
-      setSuccess('Đã bật xác thực hai yếu tố TOTP thành công.')
-      await loadStatus()
-    } catch (err: any) {
-      setError(
-        err.response?.data?.message ||
-        'Không thể xác nhận TOTP. Hãy kiểm tra mật khẩu và mã OTP.',
-      )
+      // Successful enable revokes existing sessions; do not keep stale UI auth state.
+      await refreshSession()
+      navigate('/login', { replace: true })
+    } catch (enableError) {
+      setError(getApiErrorMessage(enableError, 'Không thể xác nhận TOTP. Kiểm tra mật khẩu và mã OTP.'))
     } finally {
       setLoading(false)
     }
@@ -94,214 +106,76 @@ export default function TwoFactorSetupPage() {
     setError('')
     setSuccess('')
     setLoading(true)
-
     try {
       await totpApi.cancelSetup()
       setSetup(null)
+      setExpiresAt(null)
       setPassword('')
       setOtp('')
       await loadStatus()
-    } catch (err: any) {
-      setError(
-        err.response?.data?.message || 'Không thể hủy thiết lập TOTP.',
-      )
+      setSuccess('Đã hủy thiết lập TOTP đang chờ.')
+    } catch (cancelError) {
+      setError(getApiErrorMessage(cancelError, 'Không thể hủy thiết lập TOTP.'))
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <main className="login-page">
-      <section className="login-container">
-        <div className="brand">
-          <div className="brand-icon">
-            <ShieldCheck size={34} />
-          </div>
-          <div className="brand-name">
-            <h1>SecureAuth<span>-TOTP</span></h1>
-            <p>TWO-FACTOR AUTHENTICATION</p>
-          </div>
-        </div>
+    <DashboardLayout title="Thiết lập TOTP" description="Liên kết ứng dụng Authenticator với tài khoản của bạn.">
+      <div className="content-grid content-grid-narrow">
+        <section className="panel">
+          <div className="panel-heading"><div><span className="eyebrow">TWO-FACTOR AUTHENTICATION</span><h2>Trạng thái xác thực</h2><p>Backend là nguồn xác nhận trạng thái Credential.</p></div><span className="panel-heading-icon"><ShieldCheck size={22} /></span></div>
+          <TwoFactorStatus status={status} loading={statusLoading} />
+          {error && <ErrorMessage message={error} />}
+          {success && <div className="success-panel" role="status">{success}</div>}
 
-        <div className="login-content">
-          <div className="welcome-icon">
-            <Smartphone size={25} />
-          </div>
-
-          <h2>Thiết lập xác thực TOTP</h2>
-          <p className="login-description">
-            Tăng cường bảo vệ tài khoản bằng ứng dụng Authenticator.
-          </p>
-
-          {error && (
-            <div className="error-message" role="alert">
-              {error}
-            </div>
+          {status?.status === 'ENABLED' && !setup && (
+            <EmptyState title="TOTP đã được bật" description="Tài khoản đang sử dụng xác thực hai yếu tố. Bạn có thể quay lại cài đặt bảo mật." action={<button className="btn btn-primary" type="button" onClick={() => navigate('/security')}>Quay lại cài đặt</button>} />
           )}
 
-          {success && (
-            <div className="user-card" role="status">
-              {success}
-            </div>
+          {status?.status === 'PENDING' && !setup && (
+            <EmptyState title="Đang có thiết lập TOTP chờ xác nhận" description="QR chỉ được trả về một lần và không được lưu lại sau khi tải lại trang. Bạn có thể hủy thiết lập đang chờ rồi tạo mã QR mới." action={<button className="btn btn-secondary" type="button" onClick={() => void handleCancel()} disabled={loading}>{loading ? 'Đang hủy...' : 'Hủy thiết lập đang chờ'}</button>} />
           )}
 
-          <div className="user-card">
-            <h3>Trạng thái xác thực</h3>
-            <p>
-              {status
-                ? `Trạng thái: ${status.status}`
-                : 'Đang tải trạng thái...'}
-            </p>
-          </div>
-
-          {!setup && status?.status !== 'ENABLED' && (
-            <form onSubmit={handleSetup}>
-              <div className="form-group">
-                <label htmlFor="totp-password">
-                  Nhập mật khẩu để xác nhận danh tính
-                </label>
-                <input
-                  id="totp-password"
-                  type="password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
-                  autoComplete="current-password"
-                  placeholder="Mật khẩu tài khoản"
-                />
-              </div>
-
-              <button
-                type="submit"
-                className="login-button"
-                disabled={loading}
-              >
-                {loading ? 'Đang tạo...' : 'Tạo mã QR TOTP'}
-              </button>
+          {status?.status === 'DISABLED' && !setup && (
+            <form className="stack-form" onSubmit={(event) => void handleSetup(event)}>
+              <PasswordInput id="totp-setup-password" label="Xác nhận mật khẩu tài khoản" value={password} onChange={setPassword} disabled={loading} />
+              <button className="btn btn-primary" type="submit" disabled={loading || !password}>{loading ? 'Đang tạo thiết lập...' : 'Tạo mã QR TOTP'}</button>
             </form>
           )}
 
-          {setup && (
-            <div className="user-card">
-              <h3>
-                <QrCode size={18} /> Quét mã QR
-              </h3>
-
-              <p>
-                Sử dụng ứng dụng Authenticator để quét mã QR bên dưới.
-              </p>
-
-              <img
-                src={setup.qr_code}
-                alt="Mã QR thiết lập TOTP"
-                style={{
-                  display: 'block',
-                  width: '220px',
-                  maxWidth: '100%',
-                  margin: '20px auto',
-                }}
-              />
-
-              <p>Thuật toán: {setup.algorithm}</p>
-              <p>Số chữ số: {setup.digits}</p>
-              <p>Chu kỳ: {setup.period} giây</p>
-              <p>Thời hạn thiết lập: {setup.expires_in} giây</p>
-
-              <p className="login-description">
-                Không chia sẻ mã QR này với người khác.
-              </p>
-
-              <form onSubmit={handleEnable}>
-                <div className="form-group">
-                  <label htmlFor="enable-password">
-                    Nhập lại mật khẩu tài khoản
-                  </label>
-                  <input
-                    id="enable-password"
-                    type="password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    required
-                    autoComplete="current-password"
-                    placeholder="Mật khẩu tài khoản"
-                  />
-                </div>
-
-                <div className="form-group">
-                  <label htmlFor="totp-code">
-                    Mã xác thực 6 chữ số từ ứng dụng
-                  </label>
-                  <input
-                    id="totp-code"
-                    type="text"
-                    inputMode="numeric"
-                    pattern="[0-9]{6}"
-                    maxLength={6}
-                    value={otp}
-                    onChange={(event) =>
-                      setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))
-                    }
-                    required
-                    placeholder="Nhập mã OTP"
-                    autoComplete="one-time-code"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="login-button"
-                  disabled={loading || otp.length !== 6 || !password}
-                >
-                  {loading ? 'Đang xác nhận...' : 'Xác nhận và bật TOTP'}
-                </button>
+          {setup && remaining !== null && remaining > 0 && (
+            <div className="setup-flow">
+              <QRCodeDisplay dataUrl={setup.qr_code} expiresIn={remaining} />
+              <div className="totp-profile-grid">
+                <div><span>Thuật toán</span><strong>{setup.algorithm}</strong></div>
+                <div><span>Số chữ số</span><strong>{setup.digits}</strong></div>
+                <div><span>Chu kỳ</span><strong>{setup.period} giây</strong></div>
+              </div>
+              <form className="stack-form" onSubmit={(event) => void handleEnable(event)}>
+                <PasswordInput id="totp-enable-password" label="Nhập lại mật khẩu" value={password} onChange={setPassword} disabled={loading} />
+                <OTPInput id="totp-enable-code" label="Mã OTP từ ứng dụng Authenticator" value={otp} onChange={setOtp} disabled={loading} />
+                <button className="btn btn-primary btn-block" type="submit" disabled={loading || otp.length !== 6 || !password}>{loading ? 'Đang xác nhận...' : 'Xác nhận và bật TOTP'}</button>
+                <button className="btn btn-ghost btn-block" type="button" onClick={() => void handleCancel()} disabled={loading}>Hủy thiết lập</button>
               </form>
-
-              <button
-                type="button"
-                className="back-button"
-                onClick={() => void handleCancel()}
-                disabled={loading}
-              >
-                Hủy thiết lập
-              </button>
             </div>
           )}
 
-          {status?.status === 'ENABLED' && (
-            <div className="user-card">
-              <h3>TOTP đã được bật</h3>
-              <p>Tài khoản hiện đang sử dụng xác thực hai yếu tố.</p>
-            </div>
-          )}
+          {statusLoading && <LoadingSpinner label="Đang đồng bộ trạng thái..." />}
+          <div className="panel-actions"><button className="btn btn-secondary" type="button" onClick={() => void loadStatus()} disabled={statusLoading || loading}><RefreshCw size={16} /> Làm mới</button><button className="btn btn-ghost" type="button" onClick={() => navigate('/security')}>Quay lại bảo mật</button></div>
+        </section>
 
-          <button
-            type="button"
-            className="back-button"
-            onClick={() => navigate('/security')}
-          >
-            <ArrowLeft size={17} />
-            Quay lại cài đặt bảo mật
-          </button>
-
-          <button
-            type="button"
-            className="back-button"
-            onClick={() => {
-              setError('')
-              void loadStatus()
-            }}
-            disabled={loading}
-          >
-            <RefreshCw size={17} />
-            Làm mới trạng thái
-          </button>
-        </div>
-
-        <footer className="login-footer">
-          <p>SecureAuth-TOTP · Two-Factor Authentication</p>
-          <span>© 2026 SecureAuth-TOTP</span>
-        </footer>
-      </section>
-    </main>
+        <section className="panel info-panel">
+          <div className="section-heading"><span className="section-icon"><KeyRound size={19} /></span><div><h3>Hướng dẫn thiết lập</h3><p>Thực hiện theo đúng thứ tự để tránh mất quyền truy cập.</p></div></div>
+          <ol>
+            <li>Mở ứng dụng Authenticator trên điện thoại.</li>
+            <li>Quét mã QR đang hiển thị trên màn hình.</li>
+            <li>Nhập lại mật khẩu tài khoản và mã OTP 6 chữ số mới nhất.</li>
+            <li>Sau khi bật thành công, hệ thống thu hồi phiên hiện tại và yêu cầu đăng nhập lại.</li>
+          </ol>
+        </section>
+      </div>
+    </DashboardLayout>
   )
 }
