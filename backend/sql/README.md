@@ -36,14 +36,9 @@ Các test ghi dữ liệu chỉ chạy trên `secureauth_test` với schema QA r
 
 ## 3. Alembic
 
-Revision `0001_schema_v3` là baseline. Nếu schema đã tạo thủ công và baseline verification PASS, chỉ sau khi DB-01 được duyệt và revision hiện tại không có giá trị khác, chạy:
+Revision `0001_schema_v3` là baseline SQL-first. BE-05 xác nhận cả `secureauth_app` và `secureauth_test` đã có 7 bảng, chưa có `public.alembic_version`, current revision NONE. Runtime fingerprint khớp frozen DDL; QA public mới được xác nhận inventory bảng, không phải toàn bộ fingerprint.
 
-```bat
-.venv\Scripts\python.exe -m alembic -x target=app stamp 0001_schema_v3
-.venv\Scripts\python.exe -m alembic -x target=app current
-```
-
-Không chạy `upgrade head` trên schema V3 đã tạo thủ công nhưng chưa stamp. Stamp chỉ ghi nhận lịch sử; không thực thi DDL revision. Không dùng downgrade ban đầu để xóa dữ liệu. Fresh migration upgrade chưa được nghiệm thu riêng.
+**Không chạy `upgrade head` trên hai database hiện hữu; không stamp trong BE-05.** Stamp có thể tạo/cập nhật bảng lịch sử migration nhưng không chạy DDL revision. Chỉ xem xét stamp sau khi TV6/DB-01 phê duyệt, xác minh lại đúng DB/role/revision và fingerprint, có backup cùng phương án phục hồi đã review. Fresh upgrade end-to-end phải được kiểm thử trên database trống, cô lập và được phép; không xóa các bảng QA hiện hữu để tạo môi trường trống. Downgrade baseline bị chặn. Không dùng `Base.metadata.create_all()`.
 
 ## 4. Contract liên module
 
@@ -61,3 +56,16 @@ Không chạy `upgrade head` trên schema V3 đã tạo thủ công nhưng chưa
 - Alembic heads/history nhận 0001_schema_v3. Current trống tại lần kiểm tra gần nhất: chưa có bằng chứng stamp thành công.
 - Còn lại: owner approval DB-01/REV-02/03, baseline stamp, kiểm tra fresh migration riêng, cập nhật ERD ảnh nếu cần, review Git/PR; test service/API tích hợp không thuộc 17 bài test DB.
 - Không gửi .env, mật khẩu, token, secret hoặc dữ liệu người dùng lên GitHub.
+
+## 6. Cập nhật nghiệm thu kỹ thuật BE-05 (05/12/2026 ICT)
+
+- Baseline `da6e8e9bd85f126e6ad3334fba9cc22cf0a7737e`; worktree TV6, branch `feature/database-setup`.
+- PostgreSQL 18.6, Python 3.11.9, READ COMMITTED; timezone Asia/Bangkok; runtime và QA đúng DB/role. `pip check` PASS.
+- SQL V3: 25 frozen DDL statements khớp theo thứ tự; ORM/physical: 7 bảng, 55 cột, 5 identity, 18 TIMESTAMPTZ, kiểu dữ liệu/nullability/PK PASS. Runtime baseline fingerprint: 87 constraints, 28 indexes, 3 triggers, 1 function, 5 sequences PASS.
+- `connection.py`: bỏ 24 dòng khai báo trùng, giữ Engine READ COMMITTED, pool 5 + overflow 10, timeout 30s, pre-ping True, echo False. `get_db` không tự commit; rollback/close và trả kết nối PASS.
+- Database integration 12/12 và concurrency 5/5: 17 passed trong 10.52s. Full regression: 1185 collected (9.74s), 1185 passed, 1 warning (361.75s). Warning Starlette TestClient httpx/httpx2 đã biết; không đổi dependency.
+- QA schema inventory trước/sau full regression 0/0; catalog public runtime/QA không đổi; không suy ra nội dung dữ liệu không đổi từ inventory. Không chạy migration/stamp.
+- Audit quyền: CRUD 7/7, sequence inventory 5/5, không có privileged membership hoặc PUBLIC table/sequence grant trong phạm vi kiểm tra. Runtime không sở hữu database nhưng có CREATE trên public, sở hữu 7 bảng/5 sequences và TRUNCATE 7 bảng. Runtime/QA dùng chung login role. Bốn findings DB-F01–04 còn OPEN; hardening chưa được duyệt.
+- Trạng thái: technical QA PASS; formal owner approval, DB-01/REV-02/03, migration adoption, fresh migration, backup/restore và rollout vẫn PENDING. Activation Guard CLOSED theo policy BE-04; không có thay đổi mở guard trong BE-05.
+
+Xem [TV6 BE-05 review](../../docs/reviews/TV6_BE05_REVIEW.md) và [regression evidence](../../evidence/be05/be05_regression_20261205.md). Mục 5 là bằng chứng lịch sử 01/12, không thay thế kết quả BE-05.
