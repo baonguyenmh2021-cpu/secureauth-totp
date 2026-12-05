@@ -1,113 +1,64 @@
-
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import {
-  ShieldCheck,
-  User,
-  LockKeyhole,
-  LogOut,
-  Settings,
-} from 'lucide-react'
-
+import { Link } from 'react-router-dom'
+import { ArrowUpRight, Fingerprint, History, ShieldCheck, UserRound } from 'lucide-react'
+import { DashboardLayout } from '../../layouts/DashboardLayout'
 import { useAuth } from '../../hooks/useAuth'
-import '../../App.css'
 
 export default function DashboardPage() {
-  const navigate = useNavigate()
-  const { user, logout } = useAuth()
-  const [loading, setLoading] = useState(false)
-  const [message, setMessage] = useState('')
-
-  async function handleLogout() {
-    setLoading(true)
-    setMessage('')
-
-    try {
-      await logout()
-      navigate('/login', { replace: true })
-    } catch {
-      setMessage('Không thể đăng xuất. Vui lòng thử lại.')
-    } finally {
-      setLoading(false)
-    }
-  }
-
+  const { user } = useAuth()
   if (!user) return null
 
   return (
-    <main className="login-page">
-      <section className="login-container">
-        <div className="brand">
-          <div className="brand-icon">
-            <ShieldCheck size={34} />
-          </div>
-          <div className="brand-name">
-            <h1>SecureAuth<span>-TOTP</span></h1>
-            <p>SECURE YOUR DIGITAL IDENTITY</p>
-          </div>
+    <DashboardLayout title="Tổng quan" description="Theo dõi trạng thái tài khoản và các tính năng bảo mật.">
+      <section className="welcome-panel">
+        <div>
+          <span className="eyebrow">WELCOME BACK</span>
+          <h2>Xin chào, {user.username}</h2>
+          <p>Quản lý xác thực hai yếu tố và theo dõi hoạt động bảo mật của tài khoản tại đây.</p>
         </div>
-
-        <div className="login-content">
-          <div className="welcome-icon">
-            <ShieldCheck size={25} />
-          </div>
-
-          <h2>Dashboard</h2>
-          <p className="login-description">
-            Chào mừng bạn đến với hệ thống SecureAuth-TOTP.
-          </p>
-
-          <div className="user-card">
-            <p>
-              <User size={16} /> <strong>Tên đăng nhập:</strong> {user.username}
-            </p>
-            <p>
-              <strong>Email:</strong> {user.email}
-            </p>
-            <p>
-              <strong>Vai trò:</strong> {user.role}
-            </p>
-            <p>
-              <strong>Xác thực hai yếu tố:</strong>{' '}
-              {user.two_factor_enabled ? 'Đã bật' : 'Chưa bật'}
-            </p>
-            <p>
-              <LockKeyhole size={16} /> <strong>Cấp xác thực:</strong>{' '}
-              {user.auth_level}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            className="login-button"
-            onClick={() => navigate('/security')}
-          >
-            <Settings size={18} />
-            Cài đặt bảo mật
-          </button>
-
-          {message && (
-            <div className="form-message error-message" role="alert">
-              {message}
-            </div>
-          )}
-
-          <button
-            type="button"
-            className="back-button"
-            onClick={handleLogout}
-            disabled={loading}
-          >
-            <LogOut size={18} />
-            {loading ? 'Đang đăng xuất...' : 'Đăng xuất'}
-          </button>
-        </div>
-
-        <footer className="login-footer">
-          <p>SecureAuth-TOTP · Two-Factor Authentication</p>
-          <span>© 2026 SecureAuth-TOTP</span>
-        </footer>
+        <span className="welcome-shield"><ShieldCheck size={34} /></span>
       </section>
-    </main>
+
+      <section className="summary-grid" aria-label="Thông tin tài khoản">
+        <article className="summary-card">
+          <span className="summary-icon"><UserRound size={19} /></span>
+          <span className="summary-label">Tài khoản</span>
+          <strong>{user.username}</strong>
+          <small>{user.email}</small>
+        </article>
+        <article className="summary-card">
+          <span className="summary-icon"><ShieldCheck size={19} /></span>
+          <span className="summary-label">Xác thực hai yếu tố</span>
+          <strong>{user.two_factor_enabled ? 'Đã bật' : 'Chưa bật'}</strong>
+          <small>{user.two_factor_enabled ? 'TOTP đang được yêu cầu khi đăng nhập' : 'Nên thiết lập TOTP để tăng bảo vệ'}</small>
+        </article>
+        <article className="summary-card">
+          <span className="summary-icon"><Fingerprint size={19} /></span>
+          <span className="summary-label">Cấp xác thực phiên</span>
+          <strong>{user.auth_level}</strong>
+          <small>Vai trò: {user.role}</small>
+        </article>
+      </section>
+
+      <section className="section-block">
+        <div className="section-title-row"><div><h2>Truy cập nhanh</h2><p>Các khu vực quản lý bảo mật chính.</p></div></div>
+        <div className="quick-link-grid">
+          <Link className="quick-link-card" to="/security">
+            <span className="quick-link-icon"><ShieldCheck size={20} /></span>
+            <span><strong>Cài đặt bảo mật</strong><small>Thiết lập, kiểm tra hoặc tắt TOTP.</small></span>
+            <ArrowUpRight size={18} />
+          </Link>
+          <Link className="quick-link-card" to="/security/login-history">
+            <span className="quick-link-icon"><History size={20} /></span>
+            <span><strong>Lịch sử đăng nhập</strong><small>Xem sự kiện bảo mật của tài khoản.</small></span>
+            <ArrowUpRight size={18} />
+          </Link>
+          <Link className="quick-link-card" to="/security/lab">
+            <span className="quick-link-icon"><Fingerprint size={20} /></span>
+            <span><strong>Security Lab</strong><small>Xem kết quả thí nghiệm bảo mật.</small></span>
+            <ArrowUpRight size={18} />
+          </Link>
+        </div>
+      </section>
+    </DashboardLayout>
   )
 }

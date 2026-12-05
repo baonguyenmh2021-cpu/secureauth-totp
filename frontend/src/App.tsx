@@ -1,6 +1,6 @@
-
 import { Navigate, Route, Routes } from 'react-router-dom'
-
+import { useAuth } from './hooks/useAuth'
+import { LoadingSpinner } from './components/common/LoadingSpinner'
 import ProtectedRoute from './routes/ProtectedRoute'
 import LoginPage from './pages/Login/LoginPage'
 import RegisterPage from './pages/Register/RegisterPage'
@@ -9,44 +9,36 @@ import DashboardPage from './pages/Dashboard/DashboardPage'
 import SecuritySettingsPage from './pages/SecuritySettings/SecuritySettingsPage'
 import TwoFactorSetupPage from './pages/TwoFactorSetup/TwoFactorSetupPage'
 import LoginHistoryPage from './pages/LoginHistory/LoginHistoryPage'
+import SecurityLabPage from './pages/SecurityLab/SecurityLabPage'
+import NotFoundPage from './pages/NotFound/NotFoundPage'
 
-import { useAuth } from './hooks/useAuth'
-
-function App() {
+function RootRedirect() {
   const { status } = useAuth()
 
+  if (status === 'loading') {
+    return <LoadingSpinner label="Đang khôi phục phiên đăng nhập..." fullScreen />
+  }
+
+  return <Navigate to={status === 'authenticated' ? '/dashboard' : '/login'} replace />
+}
+
+function App() {
   return (
     <Routes>
-      <Route
-        path="/"
-        element={
-          <Navigate
-            to={status === 'authenticated' ? '/dashboard' : '/login'}
-            replace
-          />
-        }
-      />
-
+      <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegisterPage />} />
       <Route path="/verify-otp" element={<VerifyOTPPage />} />
 
       <Route element={<ProtectedRoute />}>
-  <Route path="/security/login-history" element={<LoginHistoryPage />} />
-  <Route path="/dashboard" element={<DashboardPage />} />
-  <Route path="/security" element={<SecuritySettingsPage />} />
-  <Route path="/security/setup" element={<TwoFactorSetupPage />} />
-</Route>
+        <Route path="/dashboard" element={<DashboardPage />} />
+        <Route path="/security" element={<SecuritySettingsPage />} />
+        <Route path="/security/setup" element={<TwoFactorSetupPage />} />
+        <Route path="/security/login-history" element={<LoginHistoryPage />} />
+        <Route path="/security/lab" element={<SecurityLabPage />} />
+      </Route>
 
-      <Route
-        path="*"
-        element={
-          <Navigate
-            to="/"
-            replace
-          />
-        }
-      />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )
 }

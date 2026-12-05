@@ -1,137 +1,78 @@
-
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
-import axios from 'axios'
-import { ShieldCheck, Smartphone, LockKeyhole, ArrowRight } from 'lucide-react'
-
+import { Smartphone } from 'lucide-react'
+import { OTPInput } from '../../components/auth/OTPInput'
+import { ErrorMessage } from '../../components/common/ErrorMessage'
+import { AuthLayout } from '../../layouts/AuthLayout'
 import { useAuth } from '../../hooks/useAuth'
-import type { AuthError } from '../../types/auth.types'
-
-import '../../App.css'
+import { useCountdown } from '../../hooks/useCountdown'
+import { getApiErrorMessage } from '../../services/apiErrors'
 
 export default function VerifyOTPPage() {
   const navigate = useNavigate()
-  const { status, challenge, verifyOTP } = useAuth()
-
+  const { status, challenge, verifyOTP, clearChallenge } = useAuth()
   const [otp, setOtp] = useState('')
   const [loading, setLoading] = useState(false)
-  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const remaining = useCountdown(challenge?.expiresAt ?? null)
 
-  if (status === 'authenticated') {
-    return <Navigate to="/dashboard" replace />
-  }
+  if (status === 'authenticated') return <Navigate to="/dashboard" replace />
+  if (status !== 'otp_required' || !challenge) return <Navigate to="/login" replace />
 
-  if (status !== 'otp_required' || !challenge) {
-    return <Navigate to="/login" replace />
-  }
-
-  function getErrorMessage(error: unknown) {
-    if (axios.isAxiosError(error)) {
-      const data = error.response?.data as AuthError | undefined
-      if (data?.message) return data.message
-      if (!error.response) return 'Không thể kết nối đến máy chủ Backend.'
-    }
-    return 'Xác thực thất bại. Vui lòng thử lại.'
-  }
-
-  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    setMessage('')
-
+    setError('')
     if (!/^[0-9]{6}$/.test(otp)) {
-      setMessage('Vui lòng nhập mã OTP gồm đúng 6 chữ số.')
+      setError('Mã OTP phải gồm đúng 6 chữ số.')
+      return
+    }
+    if (remaining === 0) {
+      setError('Yêu cầu xác thực đã hết thời gian. Vui lòng đăng nhập lại.')
       return
     }
 
     setLoading(true)
-
     try {
       await verifyOTP(otp)
       navigate('/dashboard', { replace: true })
-    } catch (error) {
-      setMessage(getErrorMessage(error))
+    } catch (submitError) {
+      const code = (submitError as { response?: { data?: { code?: string } } })?.response?.data?.code
+      setError(getApiErrorMessage(submitError, 'Xác thực OTP không thành công.'))
       setOtp('')
+      if (code === 'INVALID_CHALLENGE') navigate('/login', { replace: true })
     } finally {
       setLoading(false)
     }
   }
 
+  function returnToLogin() {
+    clearChallenge()
+    navigate('/login', { replace: true })
+  }
+
   return (
-    <main className="login-page">
-      <div className="background-decoration decoration-one" />
-      <div className="background-decoration decoration-two" />
-
-      <section className="login-container">
-        <div className="brand">
-          <div className="brand-icon"><ShieldCheck size={34} /></div>
-          <div className="brand-name">
-            <h1>SecureAuth<span>-TOTP</span></h1>
-            <p>SECURE YOUR DIGITAL IDENTITY</p>
-          </div>
+    <AuthLayout
+      title="Xác thực hai yếu tố"
+      description="Nhập mã gồm 6 chữ số đang hiển thị trong ứng dụng Authenticator."
+      icon={<Smartphone size={24} />}
+    >
+      {remaining === 0 ? (
+        <div className="warning-panel">
+          <strong>Yêu cầu OTP đã hết hạn</strong>
+          <p>Challenge chỉ được giữ trong bộ nhớ phiên hiện tại. Hãy đăng nhập lại để nhận yêu cầu mới.</p>
+          <button className="btn btn-primary btn-block" type="button" onClick={returnToLogin}>Quay lại đăng nhập</button>
         </div>
-
-        <div className="login-content">
-          <div className="welcome-icon"><Smartphone size={25} /></div>
-          <h2>Xác thực hai yếu tố</h2>
-          <p className="login-description">
-            Nhập mã OTP gồm 6 chữ số từ ứng dụng xác thực của bạn.
-          </p>
-
-          <form onSubmit={handleSubmit}>
-            <div className="form-group">
-              <label htmlFor="otp">Mã xác thực OTP</label>
-              <div className="input-wrapper otp-wrapper">
-                <LockKeyhole size={19} className="input-icon" />
-                <input
-                  id="otp"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  placeholder="000000"
-                  value={otp}
-                  onChange={(event) => {
-                    setOtp(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))
-                    setMessage('')
-                  }}
-                  maxLength={6}
-                  required
-                  disabled={loading}
-                />
-              </div>
-            </div>
-
-            <p className="otp-expiry">
-              Thời gian hiệu lực: {challenge.expiresIn} giây.
-            </p>
-
-            {message && (
-              <div className="form-message error-message" role="alert">
-                {message}
-              </div>
-            )}
-
-            <button className="login-button" type="submit" disabled={loading}>
-              {loading ? 'Đang xác thực...' : 'Xác nhận OTP'}
-              {!loading && <ArrowRight size={19} />}
-            </button>
-          </form>
-
-          <div className="auth-switch">
-            <button
-              type="button"
-              onClick={() => navigate('/login')}
-              disabled={loading}
-            >
-              Quay lại đăng nhập
-            </button>
-          </div>
-        </div>
-
-        <footer className="login-footer">
-          <p>SecureAuth-TOTP · Two-Factor Authentication</p>
-          <span>© 2026 SecureAuth-TOTP</span>
-        </footer>
-      </section>
-    </main>
+      ) : (
+        <form className="auth-form" onSubmit={(event) => void handleSubmit(event)}>
+          <OTPInput id="login-otp" label="Mã xác thực OTP" value={otp} onChange={(value) => { setOtp(value); setError('') }} disabled={loading} />
+          <p className="countdown-note">Thời gian còn lại: <strong>{remaining ?? challenge.expiresIn} giây</strong></p>
+          {error && <ErrorMessage message={error} />}
+          <button className="btn btn-primary btn-block" type="submit" disabled={loading || otp.length !== 6}>
+            {loading ? 'Đang xác thực...' : 'Xác nhận OTP'}
+          </button>
+          <button className="btn btn-ghost btn-block" type="button" onClick={returnToLogin} disabled={loading}>Hủy và quay lại đăng nhập</button>
+        </form>
+      )}
+    </AuthLayout>
   )
 }

@@ -1,0 +1,35 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
+import LoginHistoryPage from '../pages/LoginHistory/LoginHistoryPage'
+
+const mocks = vi.hoisted(() => ({ getHistory: vi.fn() }))
+vi.mock('../services/securityApi', () => ({ securityApi: { getHistory: mocks.getHistory } }))
+
+function renderPage() {
+  const value: AuthContextValue = {
+    user: { id: '1', username: 'student01', email: 'student01@example.com', role: 'user', two_factor_enabled: false, auth_level: 'PASSWORD' },
+    status: 'authenticated', authError: null, challenge: null,
+    login: vi.fn(), register: vi.fn(), verifyOTP: vi.fn(), clearChallenge: vi.fn(),
+    logout: vi.fn(), refreshSession: vi.fn(),
+  }
+  render(<AuthContext.Provider value={value}><MemoryRouter><LoginHistoryPage /></MemoryRouter></AuthContext.Provider>)
+}
+
+describe('LoginHistoryPage API contract', () => {
+  beforeEach(() => mocks.getHistory.mockReset())
+
+  it('renders event_type/reason and consumes cursor pagination fields', async () => {
+    mocks.getHistory.mockResolvedValue({ data: {
+      items: [{ event_type: 'LOGIN_SUCCESS', outcome: 'SUCCESS', reason: null, created_at: '2026-12-05T08:00:00Z' }],
+      next_cursor: 'opaque-next-cursor',
+    } })
+    renderPage()
+
+    await waitFor(() => expect(screen.getByText('LOGIN_SUCCESS')).toBeInTheDocument())
+    expect(screen.getByText('Thành công')).toBeInTheDocument()
+    expect(mocks.getHistory).toHaveBeenCalledWith(20, undefined)
+    expect(screen.getByRole('button', { name: /Trang tiếp/ })).toBeEnabled()
+  })
+})

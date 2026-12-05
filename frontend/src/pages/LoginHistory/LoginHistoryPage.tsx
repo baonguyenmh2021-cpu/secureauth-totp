@@ -1,120 +1,74 @@
-import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, RefreshCw, ShieldCheck, Clock3 } from 'lucide-react'
-import { securityApi, type LoginHistoryItem } from '../../services/securityApi'
-import '../../App.css'
-
-function formatDate(value: string) {
-  const date = new Date(value)
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleString('vi-VN')
-}
+import { useCallback, useEffect, useState } from 'react'
+import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react'
+import { DashboardLayout } from '../../layouts/DashboardLayout'
+import { SecurityEventTable } from '../../components/security/SecurityEventTable'
+import { EmptyState } from '../../components/common/EmptyState'
+import { ErrorMessage } from '../../components/common/ErrorMessage'
+import { LoadingSpinner } from '../../components/common/LoadingSpinner'
+import { securityApi } from '../../services/securityApi'
+import { getApiErrorMessage } from '../../services/apiErrors'
+import type { SecurityHistoryItem } from '../../types/security.types'
 
 export default function LoginHistoryPage() {
-  const navigate = useNavigate()
-  const [items, setItems] = useState<LoginHistoryItem[]>([])
-  const [total, setTotal] = useState(0)
+  const [items, setItems] = useState<SecurityHistoryItem[]>([])
+  const [nextCursor, setNextCursor] = useState<string | null>(null)
+  const [cursor, setCursor] = useState<string | undefined>(undefined)
+  const [previousCursors, setPreviousCursors] = useState<Array<string | undefined>>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  async function loadHistory() {
+  const loadHistory = useCallback(async (pageCursor?: string) => {
     setLoading(true)
     setError('')
-
     try {
-      const response = await securityApi.getLoginHistory(50, 0)
+      const response = await securityApi.getHistory(20, pageCursor)
       setItems(response.data.items)
-      setTotal(response.data.total)
-    } catch {
-      setError('Không thể tải lịch sử đăng nhập. Vui lòng thử lại.')
+      setNextCursor(response.data.next_cursor)
+    } catch (loadError) {
+      setItems([])
+      setNextCursor(null)
+      setError(getApiErrorMessage(loadError, 'Không thể tải lịch sử đăng nhập.'))
     } finally {
       setLoading(false)
     }
-  }
-
-  useEffect(() => {
-    void loadHistory()
   }, [])
 
+  useEffect(() => {
+    void loadHistory(cursor)
+  }, [cursor, loadHistory])
+
+  function goNext() {
+    if (!nextCursor) return
+    setPreviousCursors((current) => [...current, cursor])
+    setCursor(nextCursor)
+  }
+
+  function goPrevious() {
+    if (previousCursors.length === 0) return
+    const previous = previousCursors[previousCursors.length - 1]
+    setPreviousCursors((current) => current.slice(0, -1))
+    setCursor(previous)
+  }
+
+  function refreshFirstPage() {
+    setPreviousCursors([])
+    setCursor(undefined)
+    if (cursor === undefined) void loadHistory(undefined)
+  }
+
   return (
-    <main className="login-page">
-      <section className="login-container">
-        <div className="brand">
-          <div className="brand-icon">
-            <ShieldCheck size={34} />
-          </div>
-          <div className="brand-name">
-            <h1>SecureAuth<span>-TOTP</span></h1>
-            <p>ACCOUNT SECURITY</p>
+    <DashboardLayout title="Lịch sử đăng nhập" description="Các sự kiện xác thực được ghi nhận cho phiên và tài khoản hiện tại.">
+      <section className="panel">
+        <div className="panel-heading"><div><span className="eyebrow">SECURITY EVENTS</span><h2>Sự kiện gần đây</h2><p>Danh sách được phân trang bằng cursor do Backend cấp; không hiển thị IP hoặc định danh nội bộ.</p></div><button className="btn btn-secondary" type="button" onClick={refreshFirstPage} disabled={loading}><RefreshCw size={16} /> Làm mới</button></div>
+        {loading ? <LoadingSpinner label="Đang tải lịch sử bảo mật..." /> : error ? <ErrorMessage message={error} /> : items.length === 0 ? <EmptyState title="Chưa có sự kiện đăng nhập" description="Khi có hoạt động xác thực, các sự kiện phù hợp sẽ xuất hiện tại đây." /> : <SecurityEventTable items={items} />}
+        <div className="pagination-row">
+          <span>Hiển thị {items.length} sự kiện trong trang hiện tại</span>
+          <div className="pagination-actions">
+            <button className="btn btn-secondary" type="button" onClick={goPrevious} disabled={loading || previousCursors.length === 0}><ArrowLeft size={16} /> Trang trước</button>
+            <button className="btn btn-primary" type="button" onClick={goNext} disabled={loading || !nextCursor}>Trang tiếp <ArrowRight size={16} /></button>
           </div>
         </div>
-
-        <div className="login-content">
-          <div className="welcome-icon">
-            <Clock3 size={25} />
-          </div>
-
-          <h2>Lịch sử đăng nhập</h2>
-          <p className="login-description">
-            Các sự kiện xác thực được ghi nhận cho tài khoản của bạn.
-          </p>
-
-          <div className="user-card">
-            <p><strong>Tổng số sự kiện:</strong> {total}</p>
-
-            {loading && <p>Đang tải dữ liệu...</p>}
-
-            {error && (
-              <p className="error-message" role="alert">{error}</p>
-            )}
-
-            {!loading && !error && items.length === 0 && (
-              <p>Chưa có lịch sử đăng nhập.</p>
-            )}
-
-            {!loading && items.map((item) => (
-              <article
-                key={item.id}
-                style={{
-                  padding: '12px 0',
-                  borderTop: '1px solid #e2e8f0',
-                }}
-              >
-                <p>
-                  <strong>{item.event}</strong> · {item.outcome}
-                </p>
-                <p>Địa chỉ IP: {item.ip_address || 'Không có dữ liệu'}</p>
-                <p>{formatDate(item.created_at)}</p>
-              </article>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            className="login-button"
-            onClick={() => void loadHistory()}
-            disabled={loading}
-          >
-            <RefreshCw size={17} />
-            {loading ? 'Đang tải...' : 'Làm mới'}
-          </button>
-
-          <button
-            type="button"
-            className="back-button"
-            onClick={() => navigate('/security')}
-          >
-            <ArrowLeft size={17} />
-            Quay lại cài đặt bảo mật
-          </button>
-        </div>
-
-        <footer className="login-footer">
-          <p>SecureAuth-TOTP · Two-Factor Authentication</p>
-          <span>© 2026 SecureAuth-TOTP</span>
-        </footer>
       </section>
-    </main>
+    </DashboardLayout>
   )
 }
