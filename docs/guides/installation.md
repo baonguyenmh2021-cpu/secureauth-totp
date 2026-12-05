@@ -1,5 +1,7 @@
 # Installation & Local Development Guide
 
+> **Cập nhật BE-05 — 05/12/2026 (ICT):** sửa hướng dẫn DB theo SQL-first V3 và trạng thái migration thực tế. Technical QA PASS; chưa nghiệm thu clean-clone, deployment, hardening hoặc migration adoption.
+
 > **Cập nhật BE-04 — 05/12/2026 (ICT):** bổ sung yêu cầu cấu hình security keys. Hướng dẫn Foundation bên dưới vẫn là draft; không coi đây là xác nhận clean-clone hoặc deployment.
 
 ### Cấu hình bảo mật bổ sung
@@ -76,81 +78,46 @@ Không sao chép `.venv` từ máy khác. Lệnh constraints theo README; nếu 
 
 ## 4. PostgreSQL local
 
-Kiểm tra service (tên ví dụ từ TV6 V3):
+Kiểm tra service và client (điều chỉnh path nếu cần):
+
 ```powershell
 Get-Service postgresql-x64-18
-```
-
-Kiểm tra client (điều chỉnh path thực tế):
-```powershell
 & "C:\Program Files\PostgreSQL\18\bin\psql.exe" --version
 & "C:\Program Files\PostgreSQL\18\bin\pg_isready.exe" -h localhost -p 5432
 ```
 
-README đề xuất DB `secureauth_dev` và `secureauth_test`, runtime role `secureauth_app` không phải superuser. Chỉ tạo role/database nếu chưa tồn tại và sau khi kiểm tra dữ liệu hiện có. Không chạy `DROP DATABASE`, không xóa schema cũ, không chạy SQL V2 trên DB có dữ liệu.
+Baseline V3 hiện hành: runtime `secureauth_app`, QA `secureauth_test`, login role `secureauth_app` (NOSUPERUSER, NOCREATEDB, NOCREATEROLE). Tên `secureauth_dev` thuộc Foundation cũ, không phải target runtime BE-05. Hai DB hiện hữu không cần tạo lại. Với máy mới, TV6/quản trị viên kiểm tra role, DB, ownership và cấp quyền theo [hướng dẫn SQL-first V3](../../backend/sql/README.md) sau khi được phép. Không tự đổi owner, GRANT/REVOKE, xóa DB hoặc chạy SQL khởi tạo trên schema đã có bảng.
 
-Kiểm tra trước trong `psql` bằng `\\du` và `\\l`. Chỉ khi role chưa tồn tại mới tạo:
-
-```sql
-CREATE ROLE secureauth_app WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
-```
-
-Đặt password tại prompt `psql` (không ghi password vào script hoặc history):
-```text
-\\password secureauth_app
-```
-
-Chỉ tạo database nếu chưa tồn tại:
-```sql
-CREATE DATABASE secureauth_dev OWNER secureauth_app;
-CREATE DATABASE secureauth_test OWNER secureauth_app;
-```
-
-Nếu role/database đã có, không chạy lại lệnh tạo; kiểm tra owner/privileges trước. README Foundation dùng cùng role local cho hai DB, đây là baseline development, không phải mô hình production.
-
-Placeholder:
-```dotenv
-DB_HOST=localhost
-DB_PORT=5432
-DB_USER=secureauth_app
-DB_PASSWORD=<local-password>
-DB_NAME=secureauth_dev
-TEST_DB_NAME=secureauth_test
-```
-
-Test DB phải tách dev DB. README Foundation ghi hai database local baseline có thể cùng owner role `secureauth_app`; đây không phải mô hình phân quyền production. Test fixture phải xác minh target DB trước cleanup. Không gửi password hoặc URL chứa password vào chat/commit.
+BE-05 xác nhận runtime role không sở hữu database, nhưng sở hữu bảng nghiệp vụ và có CREATE trên public; QA dùng chung login role, có CREATE trên test DB. Đây là cấu hình development hiện tại, chưa đạt mô hình least privilege hoàn chỉnh. Hardening cần owner review riêng. Test fixture phải xác minh target DB/role trước khi tạo hoặc cleanup schema QA.
 
 ## 5. Environment variables
 
-Từ `backend/`, nếu chưa có `.env`:
+Từ `backend/`, chỉ tạo `.env` nếu chưa tồn tại:
+
 ```powershell
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-README Foundation ghi baseline:
+Đối chiếu `.env.example` trên branch thực tế. Cấu hình DB V3 (placeholder, không phải mật khẩu thật):
+
 ```dotenv
-APP_NAME=SecureAuth-TOTP
-APP_VERSION=0.1.0
-APP_ENV=development
 DB_HOST=localhost
 DB_PORT=5432
 DB_USER=secureauth_app
-DB_PASSWORD=<local-password>
-DB_NAME=secureauth_dev
+DB_PASSWORD=YOUR_LOCAL_PASSWORD
+DB_NAME=secureauth_app
 TEST_DB_NAME=secureauth_test
 ```
 
-Các key bảo mật như `TOTP_ENCRYPTION_KEY` hoặc `AUTH_IDENTIFIER_HMAC_KEY` chỉ cấu hình theo contract TV4/TV5/TV6 đã duyệt. Không tự tạo key mới mỗi lần chạy; không commit key.
+Security keys hiện hành: `TOTP_ENCRYPTION_KEY` và `SECURITY_IDENTIFIER_HMAC_KEY`, theo mục cấu hình bảo mật BE-04 phía trên. Không thay key đã sử dụng, không tự mở Activation Guard và không gửi `.env`, URL chứa password, OTP, QR, token hoặc secret lên Git/chat.
 
 ## 6. Database migration – chỉ khi TV6 đã duyệt
 
-HANDOFF ghi schema V2 và DB-REV-01–04 cần đồng bộ; chưa xác nhận migration đã áp dụng. Không chạy migration chỉ vì Alembic đã cài. Chỉ thực hiện sau khi TV6 cung cấp revision đã review, xác nhận target DB và hướng dẫn backup:
-```powershell
-.\.venv\Scripts\python.exe -m alembic current
-.\.venv\Scripts\python.exe -m alembic upgrade head
-```
+BE-05: runtime fingerprint khớp `0001_schema_v3`, revision graph có một revision; cả runtime và QA có 7 bảng nhưng chưa có `alembic_version`. Không chạy `upgrade head` trên hai DB này. QA public table inventory khớp không đồng nghĩa full fingerprint khớp.
 
-Không dùng `Base.metadata.create_all()` thay migration khi nhóm đã chốt Alembic. Không chạy downgrade trên DB có dữ liệu cần giữ. Nếu migration/config không rõ, dừng và liên hệ TV6.
+Có thể đọc revision graph bằng `python -m alembic heads` từ backend với Python trong `.venv`. Kiểm tra baseline theo quy trình TV6: xác minh target/role, đọc runtime catalog và tạo schema QA tạm có rollback trên `secureauth_test` khi được phép. Không dùng `Base.metadata.create_all()`.
+
+Stamp, fresh migration, backup/restore và thay đổi ownership chỉ thực hiện sau review/phê duyệt tương ứng; không xóa bảng QA hiện hữu để kiểm thử fresh migration. Xem [TV6 BE-05 review](../reviews/TV6_BE05_REVIEW.md). BE-05 technical QA không thay thế clean-clone, deployment hoặc formal owner approval.
 
 ## 7. Frontend setup
 
