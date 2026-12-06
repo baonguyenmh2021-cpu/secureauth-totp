@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react'
 import { DashboardLayout } from '../../layouts/DashboardLayout'
 import { SecurityEventTable } from '../../components/security/SecurityEventTable'
@@ -17,43 +17,58 @@ export default function LoginHistoryPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const loadHistory = useCallback(async (pageCursor?: string) => {
-    setLoading(true)
-    setError('')
-    try {
-      const response = await securityApi.getHistory(20, pageCursor)
-      setItems(response.data.items)
-      setNextCursor(response.data.next_cursor)
-    } catch (loadError) {
-      setItems([])
-      setNextCursor(null)
-      setError(getApiErrorMessage(loadError, 'Không thể tải lịch sử đăng nhập.'))
-    } finally {
-      setLoading(false)
-    }
-  }, [])
+  const [refreshVersion, setRefreshVersion] = useState(0)
 
   useEffect(() => {
-    void loadHistory(cursor)
-  }, [cursor, loadHistory])
+    let active = true
+
+    async function loadHistory() {
+      try {
+        const response = await securityApi.getHistory(20, cursor)
+        if (!active) return
+        setItems(response.data.items)
+        setNextCursor(response.data.next_cursor)
+      } catch (loadError) {
+        if (!active) return
+        setItems([])
+        setNextCursor(null)
+        setError(getApiErrorMessage(loadError, 'Không thể tải lịch sử đăng nhập.'))
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+
+    void loadHistory()
+    return () => { active = false }
+  }, [cursor, refreshVersion])
+
+  function beginLoading() {
+    setLoading(true)
+    setError('')
+  }
 
   function goNext() {
     if (!nextCursor) return
+    beginLoading()
     setPreviousCursors((current) => [...current, cursor])
     setCursor(nextCursor)
+    setRefreshVersion((version) => version + 1)
   }
 
   function goPrevious() {
     if (previousCursors.length === 0) return
+    beginLoading()
     const previous = previousCursors[previousCursors.length - 1]
     setPreviousCursors((current) => current.slice(0, -1))
     setCursor(previous)
+    setRefreshVersion((version) => version + 1)
   }
 
   function refreshFirstPage() {
+    beginLoading()
     setPreviousCursors([])
     setCursor(undefined)
-    if (cursor === undefined) void loadHistory(undefined)
+    setRefreshVersion((version) => version + 1)
   }
 
   return (

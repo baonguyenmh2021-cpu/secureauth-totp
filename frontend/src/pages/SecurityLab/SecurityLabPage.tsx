@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Activity, Clock3, Gauge, RefreshCw, ShieldCheck } from 'lucide-react'
 import { DashboardLayout } from '../../layouts/DashboardLayout'
 import { LoginActivityChart } from '../../components/charts/LoginActivityChart'
@@ -43,47 +43,57 @@ export default function SecurityLabPage() {
   const [loading, setLoading] = useState(true)
   const [errors, setErrors] = useState<string[]>([])
 
-  const loadData = useCallback(async () => {
-    setLoading(true)
-    setErrors([])
-
-    const [statsResult, rateResult, driftResult, replayResult] = await Promise.allSettled([
-      securityApi.getStatistics(),
-      securityApi.getRateLimitResult(),
-      securityApi.getClockDriftResult(),
-      securityApi.getReplayResult(),
-    ])
-
-    const nextErrors: string[] = []
-    if (statsResult.status === 'fulfilled') setStatistics(statsResult.value.data)
-    else { setStatistics(null); nextErrors.push(`Thống kê tài khoản: ${getApiErrorMessage(statsResult.reason)}`) }
-
-    if (rateResult.status === 'fulfilled') setRateLimit(rateResult.value.data)
-    else if (isLabResultMissing(rateResult.reason)) setRateLimit(null)
-    else { setRateLimit(null); nextErrors.push(`Rate Limit: ${getApiErrorMessage(rateResult.reason)}`) }
-
-    if (driftResult.status === 'fulfilled') setClockDrift(driftResult.value.data)
-    else if (isLabResultMissing(driftResult.reason)) setClockDrift(null)
-    else { setClockDrift(null); nextErrors.push(`Clock Drift: ${getApiErrorMessage(driftResult.reason)}`) }
-
-    if (replayResult.status === 'fulfilled') setReplay(replayResult.value.data)
-    else if (isLabResultMissing(replayResult.reason)) setReplay(null)
-    else { setReplay(null); nextErrors.push(`Replay Protection: ${getApiErrorMessage(replayResult.reason)}`) }
-
-    setErrors(nextErrors)
-    setLoading(false)
-  }, [])
+  const [refreshVersion, setRefreshVersion] = useState(0)
 
   useEffect(() => {
+    let active = true
+
+    async function loadData() {
+      const [statsResult, rateResult, driftResult, replayResult] = await Promise.allSettled([
+        securityApi.getStatistics(),
+        securityApi.getRateLimitResult(),
+        securityApi.getClockDriftResult(),
+        securityApi.getReplayResult(),
+      ])
+
+      if (!active) return
+
+      const nextErrors: string[] = []
+      if (statsResult.status === 'fulfilled') setStatistics(statsResult.value.data)
+      else { setStatistics(null); nextErrors.push(`Thống kê tài khoản: ${getApiErrorMessage(statsResult.reason)}`) }
+
+      if (rateResult.status === 'fulfilled') setRateLimit(rateResult.value.data)
+      else if (isLabResultMissing(rateResult.reason)) setRateLimit(null)
+      else { setRateLimit(null); nextErrors.push(`Rate Limit: ${getApiErrorMessage(rateResult.reason)}`) }
+
+      if (driftResult.status === 'fulfilled') setClockDrift(driftResult.value.data)
+      else if (isLabResultMissing(driftResult.reason)) setClockDrift(null)
+      else { setClockDrift(null); nextErrors.push(`Clock Drift: ${getApiErrorMessage(driftResult.reason)}`) }
+
+      if (replayResult.status === 'fulfilled') setReplay(replayResult.value.data)
+      else if (isLabResultMissing(replayResult.reason)) setReplay(null)
+      else { setReplay(null); nextErrors.push(`Replay Protection: ${getApiErrorMessage(replayResult.reason)}`) }
+
+      setErrors(nextErrors)
+      setLoading(false)
+    }
+
     void loadData()
-  }, [loadData])
+    return () => { active = false }
+  }, [refreshVersion])
+
+  function refreshData() {
+    setLoading(true)
+    setErrors([])
+    setRefreshVersion((version) => version + 1)
+  }
 
   return (
     <DashboardLayout title="Security Lab & Charts" description="Theo dõi thống kê tài khoản và xem kết quả thí nghiệm bảo mật đã được Backend công bố.">
       <section className="lab-intro panel">
         <div className="lab-intro-icon"><Activity size={25} /></div>
         <div><h2>Security observability</h2><p>Trang này chỉ đọc dữ liệu. Frontend không chạy thí nghiệm, không tự tạo số liệu và không thay thế các cơ chế phòng thủ của Backend.</p></div>
-        <button className="btn btn-secondary" type="button" onClick={() => void loadData()} disabled={loading}><RefreshCw size={16} /> Làm mới</button>
+        <button className="btn btn-secondary" type="button" onClick={refreshData} disabled={loading}><RefreshCw size={16} /> Làm mới</button>
       </section>
 
       {loading && <LoadingSpinner label="Đang tải dữ liệu Security Lab..." />}

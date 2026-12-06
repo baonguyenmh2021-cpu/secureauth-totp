@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { KeyRound, ShieldCheck } from 'lucide-react'
 import { PasswordInput } from '../../components/auth/PasswordInput'
@@ -24,23 +24,34 @@ export default function SecuritySettingsPage() {
   const [password, setPassword] = useState('')
   const [otp, setOtp] = useState('')
 
-  const loadStatus = useCallback(async () => {
-    setStatusLoading(true)
-    setError('')
-    try {
-      const response = await totpApi.getStatus()
-      setStatus(response.data)
-    } catch (loadError) {
-      setStatus(null)
-      setError(getApiErrorMessage(loadError, 'Không thể tải trạng thái TOTP.'))
-    } finally {
-      setStatusLoading(false)
-    }
-  }, [])
+  const [refreshVersion, setRefreshVersion] = useState(0)
 
   useEffect(() => {
+    let active = true
+
+    async function loadStatus() {
+      try {
+        const response = await totpApi.getStatus()
+        if (!active) return
+        setStatus(response.data)
+      } catch (loadError) {
+        if (!active) return
+        setStatus(null)
+        setError(getApiErrorMessage(loadError, 'Không thể tải trạng thái TOTP.'))
+      } finally {
+        if (active) setStatusLoading(false)
+      }
+    }
+
     void loadStatus()
-  }, [loadStatus])
+    return () => { active = false }
+  }, [refreshVersion])
+
+  function refreshStatus() {
+    setStatusLoading(true)
+    setError('')
+    setRefreshVersion((version) => version + 1)
+  }
 
   async function handleDisable(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -78,7 +89,7 @@ export default function SecuritySettingsPage() {
           <TwoFactorStatus status={status} loading={statusLoading} />
           {error && <ErrorMessage message={error} />}
           <div className="panel-actions">
-            <button className="btn btn-secondary" type="button" onClick={() => void loadStatus()} disabled={statusLoading || loading}>Làm mới trạng thái</button>
+            <button className="btn btn-secondary" type="button" onClick={refreshStatus} disabled={statusLoading || loading}>Làm mới trạng thái</button>
             {status?.status === 'DISABLED' && (
               <button className="btn btn-primary" type="button" onClick={() => navigate('/security/setup')}>Thiết lập TOTP</button>
             )}
