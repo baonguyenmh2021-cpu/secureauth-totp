@@ -1,0 +1,38 @@
+{
+  "source": "measured",
+  "run_id": "1ffe8d1de89e4c29a56d27fae9d13734",
+  "commit": "fb2475ca2d5fb1be357eaba6c09fea769025558b",
+  "config": {
+    "profile": {
+      "algorithm": "SHA1",
+      "digits": 6,
+      "period": 30,
+      "t0": 0,
+      "window": 1
+    },
+    "iterations": 20,
+    "policy": {
+      "account_failures": 5,
+      "ip_failures": 30,
+      "window_seconds": 60,
+      "block_seconds": 60
+    }
+  },
+  "measured_at": "2026-12-06T06:38:32.397739Z",
+  "component": "rate_limiter",
+  "dirty": false,
+  "patch_sha256": null,
+  "before": {
+    "total": 20,
+    "checked": 20,
+    "blocked": 0,
+    "accepted": 0
+  },
+  "after": {
+    "total": 20,
+    "checked": 5,
+    "blocked": 15,
+    "accepted": 0
+  },
+  "p95_ms": 0.0159
+}

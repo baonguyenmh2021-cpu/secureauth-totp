@@ -1,0 +1,300 @@
+{
+  "source": "measured",
+  "run_id": "1ffe8d1de89e4c29a56d27fae9d13734",
+  "commit": "fb2475ca2d5fb1be357eaba6c09fea769025558b",
+  "config": {
+    "profile": {
+      "algorithm": "SHA1",
+      "digits": 6,
+      "period": 30,
+      "t0": 0,
+      "window": 2
+    },
+    "iterations": 39,
+    "policy": {
+      "account_failures": 5,
+      "ip_failures": 30,
+      "window_seconds": 60,
+      "block_seconds": 60
+    }
+  },
+  "measured_at": "2026-12-06T06:38:32.397739Z",
+  "component": "core_totp",
+  "dirty": false,
+  "patch_sha256": null,
+  "rows": [
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999925,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999940,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999955,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999970,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999985,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000000,
+      "window": 0,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000015,
+      "window": 0,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000030,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000045,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000060,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000075,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000090,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000105,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999925,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999940,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999955,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999970,
+      "window": 1,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999985,
+      "window": 1,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000000,
+      "window": 1,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000015,
+      "window": 1,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000030,
+      "window": 1,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000045,
+      "window": 1,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000060,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000075,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000090,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000105,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999925,
+      "window": 2,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999940,
+      "window": 2,
+      "matched_step": 59999998,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999955,
+      "window": 2,
+      "matched_step": 59999998,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999970,
+      "window": 2,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1799999985,
+      "window": 2,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000000,
+      "window": 2,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000015,
+      "window": 2,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000030,
+      "window": 2,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000045,
+      "window": 2,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000060,
+      "window": 2,
+      "matched_step": 60000002,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000075,
+      "window": 2,
+      "matched_step": 60000002,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000090,
+      "window": 2,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000015,
+      "client_time": 1800000105,
+      "window": 2,
+      "matched_step": null,
+      "accepted": false
+    }
+  ]
+}
