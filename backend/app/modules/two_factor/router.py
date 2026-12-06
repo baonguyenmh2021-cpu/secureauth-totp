@@ -97,7 +97,7 @@ def enable(body: EnableRequest, request: Request, response: Response, db: DbSess
     if token is None:
         return _error(request, "UNAUTHENTICATED")
     # Do not activate credentials while TV2 still has a 503 OTP login endpoint.
-    # Not a client flag, environment switch, or automatic adapter detection.
+    # Only trusted server readiness may open the gate; never client input.
     if getattr(request.app.state, "two_factor_activation_ready", False) is not True:
         return _error(request, "SERVICE_UNAVAILABLE")
     result = _service(db, security).enable(body, request_context(request), session_token=token)

@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     APP_NAME: str = "SecureAuth-TOTP"
     APP_VERSION: str = "0.1.0"
     APP_ENV: str = "development"
+    # Explicit local QA approval; never enables activation outside development.
+    TOTP_ACTIVATION_APPROVED: bool = False
 
     # PostgreSQL
     DB_HOST: str = "localhost"

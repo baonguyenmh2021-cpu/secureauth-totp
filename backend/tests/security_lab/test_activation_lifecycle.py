@@ -101,6 +101,8 @@ def test_real_session_cannot_enable_without_approval(
         "development",
     )
 
+    monkeypatch.setattr(settings, "TOTP_ACTIVATION_APPROVED", False)
+
     monkeypatch.delenv(
         "AUTH_ALLOWED_ORIGINS",
         raising=False,

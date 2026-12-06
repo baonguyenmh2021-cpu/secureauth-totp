@@ -223,6 +223,7 @@ def test_http_429_has_matching_retry_after_and_no_cookie(lab_db, account, monkey
 @pytest.mark.parametrize("configured", [False, True])
 def test_app_lifespan_uses_only_explicit_persistent_key(monkeypatch, configured):
     from app.main import app
+    monkeypatch.setattr(settings, "TOTP_ACTIVATION_APPROVED", False)
     key = SecretStr(base64.urlsafe_b64encode(KEY).decode()) if configured else None
     monkeypatch.setattr(settings, "SECURITY_IDENTIFIER_HMAC_KEY", key)
     with TestClient(app):

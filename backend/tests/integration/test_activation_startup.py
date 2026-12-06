@@ -88,6 +88,7 @@ def isolated_configuration(monkeypatch):
         raising=False,
     )
 
+    monkeypatch.setattr(settings, "TOTP_ACTIVATION_APPROVED", False)
     configure_keys(monkeypatch)
 
     def provide_db():
@@ -541,4 +542,41 @@ def test_health_contract_unchanged():
 
         assert_closed()
 
+    assert_cleaned_up()
+
+
+@pytest.mark.parametrize("env,approved,encryption,identifier,expected", [
+    ("development", True, KEY_A, KEY_B, True),
+    ("development", False, KEY_A, KEY_B, False),
+    ("production", True, KEY_A, KEY_B, False),
+    ("development", True, None, KEY_B, False),
+    ("development", True, "invalid", KEY_B, False),
+    ("development", True, KEY_A, None, False),
+    ("development", True, KEY_A, KEY_A, False),
+])
+def test_local_rollout_policy(monkeypatch, env, approved, encryption, identifier, expected):
+    monkeypatch.setattr(settings, "APP_ENV", env)
+    monkeypatch.setattr(settings, "TOTP_ACTIVATION_APPROVED", approved)
+    configure_keys(monkeypatch, encryption, identifier)
+    with make_client():
+        assert app.state.activation_readiness.activation_approved is (env == "development" and approved)
+        assert app.state.activation_readiness.activation_ready is expected
+        assert app.state.two_factor_activation_ready is expected
+    assert_cleaned_up()
+
+
+def test_approved_gate_reaches_service(monkeypatch):
+    from app.modules.two_factor.service import LifecycleFailure
+    monkeypatch.setattr(settings, "TOTP_ACTIVATION_APPROVED", True)
+    calls = []
+    class Service:
+        def enable(self, *args, **kwargs):
+            calls.append(True)
+            return LifecycleFailure("INVALID_OTP")
+    monkeypatch.setattr(two_factor_routes, "_service", lambda *a, **kw: Service())
+    with make_client() as client:
+        client.cookies.set(COOKIE, TOKEN)
+        response = client.post("/api/2fa/enable", json=ENABLE_PAYLOAD, headers=HEADERS)
+        assert_error(response, 401, "INVALID_OTP")
+        assert calls == [True]
     assert_cleaned_up()

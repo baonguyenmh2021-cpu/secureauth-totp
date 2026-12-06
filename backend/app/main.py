@@ -49,8 +49,8 @@ async def lifespan(app: FastAPI):
                 decode_identifier_key(identifier_value)
             )
 
-        # Technical readiness is not activation approval.
-        # Keep approval closed until a separate rollout decision.
+        # Local QA rollout requires explicit server configuration.
+        # Other environments remain closed pending separate approval.
         readiness = evaluate_activation_readiness(
             encryption_key=encryption_value,
             identifier_key=identifier_value,
@@ -58,7 +58,10 @@ async def lifespan(app: FastAPI):
                 app.state.auth_security,
                 SecurityAdapter,
             ),
-            activation_approved=False,
+            activation_approved=(
+                settings.APP_ENV == "development"
+                and settings.TOTP_ACTIVATION_APPROVED is True
+            ),
         )
 
         app.state.activation_readiness = readiness
