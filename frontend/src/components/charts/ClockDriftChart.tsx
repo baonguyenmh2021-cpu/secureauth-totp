@@ -1,13 +1,3 @@
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
 import type { ClockDriftResult } from '../../types/security.types'
 
 interface ClockDriftChartProps {
@@ -15,45 +5,29 @@ interface ClockDriftChartProps {
 }
 
 export function ClockDriftChart({ result }: ClockDriftChartProps) {
-  const grouped = new Map<string, {
-    label: string
-    offset: number
-    window: number
-    accepted: number
-    rejected: number
-  }>()
-
+  const offsets = [...new Set(result.rows.map(row => row.client_time - row.server_time))].sort((a, b) => a - b)
+  const windows = [...new Set(result.rows.map(row => row.window))].sort((a, b) => a - b)
+  const cells = new Map<string, { accepted: number; total: number }>()
   for (const row of result.rows) {
-    const offset = row.client_time - row.server_time
-    const key = `${row.window}:${offset}`
-    const current = grouped.get(key) ?? {
-      label: `W${row.window} · ${offset >= 0 ? '+' : ''}${offset}s`,
-      offset,
-      window: row.window,
-      accepted: 0,
-      rejected: 0,
-    }
-    if (row.accepted) current.accepted += 1
-    else current.rejected += 1
-    grouped.set(key, current)
+    const key = `${row.window}:${row.client_time - row.server_time}`
+    const cell = cells.get(key) ?? { accepted: 0, total: 0 }
+    cell.total += 1
+    if (row.accepted) cell.accepted += 1
+    cells.set(key, cell)
   }
-
-  const data = [...grouped.values()].sort((a, b) => a.window - b.window || a.offset - b.offset)
-
   return (
     <div className="chart-frame">
-      <ResponsiveContainer width="100%" height={280}>
-        <BarChart data={data} margin={{ top: 12, right: 16, left: 0, bottom: 30 }}>
-          <CartesianGrid strokeDasharray="3 3" vertical={false} />
-          <XAxis dataKey="label" interval={0} angle={-15} textAnchor="end" height={54} tick={{ fontSize: 10 }} />
-          <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-          <Tooltip />
-          <Legend />
-          <Bar dataKey="accepted" name="Được chấp nhận" stackId="result" fill="#16a34a" />
-          <Bar dataKey="rejected" name="Bị từ chối" stackId="result" fill="#dc2626" />
-        </BarChart>
-      </ResponsiveContainer>
-      <p className="chart-caption">Độ lệch = thời gian Client − thời gian Server. Mỗi nhóm tách riêng cửa sổ xác thực W0, W1 hoặc W2 để không trộn các cấu hình khác nhau.</p>
+      <div style={{ overflowX: 'auto', padding: '12px 0' }}>
+        <table aria-label="Kết quả Clock Drift theo cửa sổ và độ lệch" style={{ borderSpacing: 4, width: '100%', fontSize: 12, textAlign: 'center' }}>
+          <thead><tr><th scope="col">Window</th>{offsets.map(offset => <th scope="col" key={offset}>{offset > 0 ? '+' : ''}{offset}s</th>)}</tr></thead>
+          <tbody>{windows.map(window => <tr key={window}><th scope="row">W{window}</th>{offsets.map(offset => {
+            const cell = cells.get(`${window}:${offset}`)
+            const color = !cell ? '#64748b' : cell.accepted === cell.total ? '#15803d' : cell.accepted === 0 ? '#b91c1c' : '#a16207'
+            return <td key={offset} style={{ background: color, color: 'white', borderRadius: 4, padding: '10px 5px' }} title={cell ? `${cell.accepted}/${cell.total} được chấp nhận` : 'Không có dữ liệu'}>{cell ? `${cell.accepted}/${cell.total}` : '—'}</td>
+          })}</tr>)}</tbody>
+        </table>
+      </div>
+      <p className="chart-caption">Mỗi ô: số được chấp nhận / tổng số thử. Xanh: tất cả; đỏ: không có; vàng: hỗn hợp; xám: thiếu dữ liệu. Độ lệch = Client − Server.</p>
     </div>
   )
 }
