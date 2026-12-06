@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './hooks/useAuth'
 import { LoadingSpinner } from './components/common/LoadingSpinner'
@@ -9,8 +10,9 @@ import DashboardPage from './pages/Dashboard/DashboardPage'
 import SecuritySettingsPage from './pages/SecuritySettings/SecuritySettingsPage'
 import TwoFactorSetupPage from './pages/TwoFactorSetup/TwoFactorSetupPage'
 import LoginHistoryPage from './pages/LoginHistory/LoginHistoryPage'
-import SecurityLabPage from './pages/SecurityLab/SecurityLabPage'
 import NotFoundPage from './pages/NotFound/NotFoundPage'
+
+const SecurityLabPage = lazy(() => import('./pages/SecurityLab/SecurityLabPage'))
 
 function RootRedirect() {
   const { status } = useAuth()
@@ -35,7 +37,14 @@ function App() {
         <Route path="/security" element={<SecuritySettingsPage />} />
         <Route path="/security/setup" element={<TwoFactorSetupPage />} />
         <Route path="/security/login-history" element={<LoginHistoryPage />} />
-        <Route path="/security/lab" element={<SecurityLabPage />} />
+        <Route
+          path="/security/lab"
+          element={
+            <Suspense fallback={<LoadingSpinner label="Đang tải trang Security Lab..." fullScreen />}>
+              <SecurityLabPage />
+            </Suspense>
+          }
+        />
       </Route>
 
       <Route path="*" element={<NotFoundPage />} />

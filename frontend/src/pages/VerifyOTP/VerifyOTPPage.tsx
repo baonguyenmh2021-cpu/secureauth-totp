@@ -19,6 +19,8 @@ export default function VerifyOTPPage() {
   if (status === 'authenticated') return <Navigate to="/dashboard" replace />
   if (status !== 'otp_required' || !challenge) return <Navigate to="/login" replace />
 
+  const expiresAt = challenge.expiresAt
+
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     setError('')
@@ -26,7 +28,7 @@ export default function VerifyOTPPage() {
       setError('Mã OTP phải gồm đúng 6 chữ số.')
       return
     }
-    if (remaining === 0) {
+    if (remaining === 0 || Date.now() >= expiresAt) {
       setError('Yêu cầu xác thực đã hết thời gian. Vui lòng đăng nhập lại.')
       return
     }

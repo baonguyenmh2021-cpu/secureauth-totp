@@ -2,7 +2,6 @@
 import apiClient from './apiClient'
 
 import type {
-  AuthError,
   AuthenticatedResponse,
   AuthenticatedUser,
   LoginRequest,

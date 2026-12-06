@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { KeyRound, RefreshCw, ShieldCheck } from 'lucide-react'
 import { PasswordInput } from '../../components/auth/PasswordInput'
@@ -29,33 +29,49 @@ export default function TwoFactorSetupPage() {
   const [success, setSuccess] = useState('')
   const remaining = useCountdown(expiresAt)
 
-  const loadStatus = useCallback(async () => {
-    setStatusLoading(true)
-    try {
-      const response = await totpApi.getStatus()
-      setStatus(response.data)
-    } catch (loadError) {
-      setStatus(null)
-      setError(getApiErrorMessage(loadError, 'Không thể tải trạng thái TOTP.'))
-    } finally {
-      setStatusLoading(false)
-    }
+  const statusRequest = useRef(0)
+
+  const loadStatus = useCallback(() => {
+    const request = ++statusRequest.current
+    return totpApi.getStatus().then(
+      (response) => {
+        if (request !== statusRequest.current) return
+        setStatus(response.data)
+      },
+      (loadError: unknown) => {
+        if (request !== statusRequest.current) return
+        setStatus(null)
+        setError(getApiErrorMessage(loadError, 'Không thể tải trạng thái TOTP.'))
+      },
+    ).finally(() => {
+      if (request === statusRequest.current) setStatusLoading(false)
+    })
   }, [])
 
   useEffect(() => {
     void loadStatus()
+    return () => { statusRequest.current += 1 }
+  }, [loadStatus])
+
+  const refreshStatus = useCallback(async () => {
+    setStatusLoading(true)
+    await loadStatus()
   }, [loadStatus])
 
   useEffect(() => {
-    if (setup && remaining === 0) {
+    if (expiresAt === null) return
+
+    const timer = window.setTimeout(() => {
       setSetup(null)
       setExpiresAt(null)
       setPassword('')
       setOtp('')
       setError('Mã QR thiết lập đã hết hạn. Hãy hủy trạng thái chờ nếu cần và tạo một thiết lập mới.')
-      void loadStatus()
-    }
-  }, [setup, remaining, loadStatus])
+      void refreshStatus()
+    }, Math.max(0, expiresAt - Date.now()))
+
+    return () => window.clearTimeout(timer)
+  }, [expiresAt, refreshStatus])
 
   async function handleSetup(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -68,7 +84,7 @@ export default function TwoFactorSetupPage() {
       setExpiresAt(Date.now() + response.data.expires_in * 1000)
       setPassword('')
       setOtp('')
-      await loadStatus()
+      await refreshStatus()
     } catch (setupError) {
       setError(getApiErrorMessage(setupError, 'Không thể tạo thiết lập TOTP.'))
     } finally {
@@ -80,6 +96,10 @@ export default function TwoFactorSetupPage() {
     event.preventDefault()
     setError('')
     setSuccess('')
+    if (expiresAt === null || Date.now() >= expiresAt) {
+      setError('Mã QR thiết lập đã hết hạn. Hãy tạo một thiết lập mới.')
+      return
+    }
     if (!/^[0-9]{6}$/.test(otp)) {
       setError('Mã OTP phải gồm đúng 6 chữ số.')
       return
@@ -112,7 +132,7 @@ export default function TwoFactorSetupPage() {
       setExpiresAt(null)
       setPassword('')
       setOtp('')
-      await loadStatus()
+      await refreshStatus()
       setSuccess('Đã hủy thiết lập TOTP đang chờ.')
     } catch (cancelError) {
       setError(getApiErrorMessage(cancelError, 'Không thể hủy thiết lập TOTP.'))
@@ -163,7 +183,7 @@ export default function TwoFactorSetupPage() {
           )}
 
           {statusLoading && <LoadingSpinner label="Đang đồng bộ trạng thái..." />}
-          <div className="panel-actions"><button className="btn btn-secondary" type="button" onClick={() => void loadStatus()} disabled={statusLoading || loading}><RefreshCw size={16} /> Làm mới</button><button className="btn btn-ghost" type="button" onClick={() => navigate('/security')}>Quay lại bảo mật</button></div>
+          <div className="panel-actions"><button className="btn btn-secondary" type="button" onClick={() => void refreshStatus()} disabled={statusLoading || loading}><RefreshCw size={16} /> Làm mới</button><button className="btn btn-ghost" type="button" onClick={() => navigate('/security')}>Quay lại bảo mật</button></div>
         </section>
 
         <section className="panel info-panel">

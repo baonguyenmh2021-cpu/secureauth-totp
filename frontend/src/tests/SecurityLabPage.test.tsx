@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
+import { AuthContext, type AuthContextValue } from '../contexts/authContextValue'
 import SecurityLabPage from '../pages/SecurityLab/SecurityLabPage'
 
 const mocks = vi.hoisted(() => ({

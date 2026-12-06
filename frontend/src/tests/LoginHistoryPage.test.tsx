@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { AuthContext, type AuthContextValue } from '../contexts/AuthContext'
+import { AuthContext, type AuthContextValue } from '../contexts/authContextValue'
 import LoginHistoryPage from '../pages/LoginHistory/LoginHistoryPage'
 
 const mocks = vi.hoisted(() => ({ getHistory: vi.fn() }))
@@ -18,7 +18,9 @@ function renderPage() {
 }
 
 describe('LoginHistoryPage API contract', () => {
-  beforeEach(() => mocks.getHistory.mockReset())
+  beforeEach(() => {
+    mocks.getHistory.mockReset()
+  })
 
   it('renders event_type/reason and consumes cursor pagination fields', async () => {
     mocks.getHistory.mockResolvedValue({ data: {
@@ -31,5 +33,34 @@ describe('LoginHistoryPage API contract', () => {
     expect(screen.getByText('Thành công')).toBeInTheDocument()
     expect(mocks.getHistory).toHaveBeenCalledWith(20, undefined)
     expect(screen.getByRole('button', { name: /Trang tiếp/ })).toBeEnabled()
+  })
+
+  it('loads next and previous cursors and refreshes the first page', async () => {
+    mocks.getHistory
+      .mockResolvedValueOnce({ data: { items: [], next_cursor: 'next-cursor' } })
+      .mockResolvedValueOnce({ data: { items: [], next_cursor: null } })
+      .mockResolvedValueOnce({ data: { items: [], next_cursor: 'next-cursor' } })
+      .mockResolvedValueOnce({ data: { items: [], next_cursor: null } })
+    renderPage()
+
+    const next = screen.getByRole('button', { name: /Trang tiếp/ })
+    const previous = screen.getByRole('button', { name: /Trang trước/ })
+    const refresh = screen.getByRole('button', { name: /Làm mới/ })
+    await waitFor(() => expect(next).toBeEnabled())
+
+    fireEvent.click(next)
+    await waitFor(() => expect(previous).toBeEnabled())
+    expect(mocks.getHistory).toHaveBeenNthCalledWith(2, 20, 'next-cursor')
+    expect(next).toBeDisabled()
+
+    fireEvent.click(previous)
+    await waitFor(() => expect(next).toBeEnabled())
+    expect(mocks.getHistory).toHaveBeenNthCalledWith(3, 20, undefined)
+    expect(previous).toBeDisabled()
+
+    fireEvent.click(refresh)
+    await waitFor(() => expect(refresh).toBeEnabled())
+    expect(mocks.getHistory).toHaveBeenNthCalledWith(4, 20, undefined)
+    expect(next).toBeDisabled()
   })
 })
