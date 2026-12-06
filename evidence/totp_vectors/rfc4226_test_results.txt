@@ -1,0 +1,90 @@
+# RFC 4226 HOTP Test Vectors — Execution Evidence (TV1)
+Author: TV1 - Trần Quốc Trường
+Branch: feature/totp-core (base HEAD cb93933 + TV1 DR-05 typed-result update)
+Measured At (UTC): 2026-12-02T13:05:04Z
+Environment: Windows 10 | Python 3.11.9
+Database Required: None (pure Python standard-library unit tests)
+Note: Only official public RFC 4226 Appendix D test secret is used; no real account secrets.
+
+## 1. RFC 4226 Appendix D — 10 HOTP Vectors (SHA-1, 6 digits)
+Counter | Expected | Actual   | Match
+--------+----------+----------+------
+      0 | 755224   | 755224   | PASS
+      1 | 287082   | 287082   | PASS
+      2 | 359152   | 359152   | PASS
+      3 | 969429   | 969429   | PASS
+      4 | 338314   | 338314   | PASS
+      5 | 254676   | 254676   | PASS
+      6 | 287922   | 287922   | PASS
+      7 | 162583   | 162583   | PASS
+      8 | 399871   | 399871   | PASS
+      9 | 520489   | 520489   | PASS
+
+## 2. Pytest Execution Log
+Command: .venv\Scripts\python.exe -m pytest tests/test_hotp.py -v
+
+============================= test session starts =============================
+platform win32 -- Python 3.11.9, pytest-9.2.0, pluggy-1.7.0 -- <repo>\backend\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+rootdir: <repo>\backend
+plugins: anyio-4.16.0
+collecting ... collected 56 items
+
+tests/test_hotp.py::test_rfc4226[counter-0] PASSED                       [  1%]
+tests/test_hotp.py::test_rfc4226[counter-1] PASSED                       [  3%]
+tests/test_hotp.py::test_rfc4226[counter-2] PASSED                       [  5%]
+tests/test_hotp.py::test_rfc4226[counter-3] PASSED                       [  7%]
+tests/test_hotp.py::test_rfc4226[counter-4] PASSED                       [  8%]
+tests/test_hotp.py::test_rfc4226[counter-5] PASSED                       [ 10%]
+tests/test_hotp.py::test_rfc4226[counter-6] PASSED                       [ 12%]
+tests/test_hotp.py::test_rfc4226[counter-7] PASSED                       [ 14%]
+tests/test_hotp.py::test_rfc4226[counter-8] PASSED                       [ 16%]
+tests/test_hotp.py::test_rfc4226[counter-9] PASSED                       [ 17%]
+tests/test_hotp.py::test_rfc_vector_count PASSED                         [ 19%]
+tests/test_hotp.py::test_dynamic_truncate_rfc PASSED                     [ 21%]
+tests/test_hotp.py::test_truncate_masks_sign[0-20] PASSED                [ 23%]
+tests/test_hotp.py::test_truncate_masks_sign[0-32] PASSED                [ 25%]
+tests/test_hotp.py::test_truncate_masks_sign[0-64] PASSED                [ 26%]
+tests/test_hotp.py::test_truncate_masks_sign[15-20] PASSED               [ 28%]
+tests/test_hotp.py::test_truncate_masks_sign[15-32] PASSED               [ 30%]
+tests/test_hotp.py::test_truncate_masks_sign[15-64] PASSED               [ 32%]
+tests/test_hotp.py::test_invalid_digest[None] PASSED                     [ 33%]
+tests/test_hotp.py::test_invalid_digest[0] PASSED                        [ 35%]
+tests/test_hotp.py::test_invalid_digest[1] PASSED                        [ 37%]
+tests/test_hotp.py::test_invalid_digest[xxxxxxxxxxxxxxxxxxx] PASSED      [ 39%]
+tests/test_hotp.py::test_invalid_digest[xxxxxxxxxxxxxxxxxxxxx] PASSED    [ 41%]
+tests/test_hotp.py::test_invalid_digest[digest5] PASSED                  [ 42%]
+tests/test_hotp.py::test_invalid_counter[-1] PASSED                      [ 44%]
+tests/test_hotp.py::test_invalid_counter[18446744073709551616] PASSED    [ 46%]
+tests/test_hotp.py::test_invalid_counter[True] PASSED                    [ 48%]
+tests/test_hotp.py::test_invalid_counter[False] PASSED                   [ 50%]
+tests/test_hotp.py::test_invalid_counter[1.0] PASSED                     [ 51%]
+tests/test_hotp.py::test_invalid_counter[0] PASSED                       [ 53%]
+tests/test_hotp.py::test_invalid_counter[None] PASSED                    [ 55%]
+tests/test_hotp.py::test_invalid_secret[0] PASSED                        [ 57%]
+tests/test_hotp.py::test_invalid_secret[1] PASSED                        [ 58%]
+tests/test_hotp.py::test_invalid_secret[secret] PASSED                   [ 60%]
+tests/test_hotp.py::test_invalid_secret[None] PASSED                     [ 62%]
+tests/test_hotp.py::test_invalid_secret[secret4] PASSED                  [ 64%]
+tests/test_hotp.py::test_invalid_digits[0] PASSED                        [ 66%]
+tests/test_hotp.py::test_invalid_digits[5] PASSED                        [ 67%]
+tests/test_hotp.py::test_invalid_digits[7] PASSED                        [ 69%]
+tests/test_hotp.py::test_invalid_digits[9] PASSED                        [ 71%]
+tests/test_hotp.py::test_invalid_digits[True] PASSED                     [ 73%]
+tests/test_hotp.py::test_invalid_digits[6.0] PASSED                      [ 75%]
+tests/test_hotp.py::test_invalid_digits[6] PASSED                        [ 76%]
+tests/test_hotp.py::test_invalid_algorithm[md5] PASSED                   [ 78%]
+tests/test_hotp.py::test_invalid_algorithm[SHA1] PASSED                  [ 80%]
+tests/test_hotp.py::test_invalid_algorithm[sha-1] PASSED                 [ 82%]
+tests/test_hotp.py::test_invalid_algorithm[] PASSED                      [ 83%]
+tests/test_hotp.py::test_invalid_algorithm[None] PASSED                  [ 85%]
+tests/test_hotp.py::test_invalid_algorithm[algorithm5] PASSED            [ 87%]
+tests/test_hotp.py::test_counter_bounds_and_reference[0-sha1] PASSED     [ 89%]
+tests/test_hotp.py::test_counter_bounds_and_reference[0-sha256] PASSED   [ 91%]
+tests/test_hotp.py::test_counter_bounds_and_reference[0-sha512] PASSED   [ 92%]
+tests/test_hotp.py::test_counter_bounds_and_reference[18446744073709551615-sha1] PASSED [ 94%]
+tests/test_hotp.py::test_counter_bounds_and_reference[18446744073709551615-sha256] PASSED [ 96%]
+tests/test_hotp.py::test_counter_bounds_and_reference[18446744073709551615-sha512] PASSED [ 98%]
+tests/test_hotp.py::test_leading_zero PASSED                             [100%]
+
+============================= 56 passed in 0.13s ==============================
