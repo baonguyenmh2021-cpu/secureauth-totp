@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import { Smartphone } from 'lucide-react'
 import { OTPInput } from '../../components/auth/OTPInput'
@@ -13,6 +13,7 @@ export default function VerifyOTPPage() {
   const { status, challenge, verifyOTP, clearChallenge } = useAuth()
   const [otp, setOtp] = useState('')
   const [loading, setLoading] = useState(false)
+  const submittingRef = useRef(false)
   const [error, setError] = useState('')
   const remaining = useCountdown(challenge?.expiresAt ?? null)
 
@@ -23,6 +24,7 @@ export default function VerifyOTPPage() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (submittingRef.current) return
     setError('')
     if (!/^[0-9]{6}$/.test(otp)) {
       setError('Mã OTP phải gồm đúng 6 chữ số.')
@@ -33,16 +35,21 @@ export default function VerifyOTPPage() {
       return
     }
 
+    submittingRef.current = true
     setLoading(true)
     try {
       await verifyOTP(otp)
       navigate('/dashboard', { replace: true })
     } catch (submitError) {
       const code = (submitError as { response?: { data?: { code?: string } } })?.response?.data?.code
-      setError(getApiErrorMessage(submitError, 'Xác thực OTP không thành công.'))
+      const message = getApiErrorMessage(submitError, 'Xác thực OTP không thành công.')
+      setError(message)
       setOtp('')
-      if (code === 'INVALID_CHALLENGE') navigate('/login', { replace: true })
+      if (code === 'INVALID_CHALLENGE') {
+        navigate('/login', { replace: true, state: { message } })
+      }
     } finally {
+      submittingRef.current = false
       setLoading(false)
     }
   }

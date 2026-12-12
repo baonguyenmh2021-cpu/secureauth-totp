@@ -87,9 +87,3 @@ export interface ReplayRow {
 export interface ReplayResult extends LabResultMetadata {
   rows: ReplayRow[]
 }
-
-export interface LabNotFoundResponse {
-  code: 'LAB_RESULT_NOT_FOUND'
-  message: string
-  request_id: string
-}

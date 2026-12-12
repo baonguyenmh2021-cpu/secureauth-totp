@@ -5,7 +5,6 @@ import { PasswordInput } from '../../components/auth/PasswordInput'
 import { OTPInput } from '../../components/auth/OTPInput'
 import { EmptyState } from '../../components/common/EmptyState'
 import { ErrorMessage } from '../../components/common/ErrorMessage'
-import { LoadingSpinner } from '../../components/common/LoadingSpinner'
 import { QRCodeDisplay } from '../../components/security/QRCodeDisplay'
 import { TwoFactorStatus } from '../../components/security/TwoFactorStatus'
 import { DashboardLayout } from '../../layouts/DashboardLayout'
@@ -30,6 +29,7 @@ export default function TwoFactorSetupPage() {
   const remaining = useCountdown(expiresAt)
 
   const statusRequest = useRef(0)
+  const actionSubmittingRef = useRef(false)
 
   const loadStatus = useCallback(() => {
     const request = ++statusRequest.current
@@ -59,6 +59,15 @@ export default function TwoFactorSetupPage() {
   }, [loadStatus])
 
   useEffect(() => {
+    return () => {
+      setSetup(null)
+      setExpiresAt(null)
+      setPassword('')
+      setOtp('')
+    }
+  }, [])
+
+  useEffect(() => {
     if (expiresAt === null) return
 
     const timer = window.setTimeout(() => {
@@ -75,6 +84,8 @@ export default function TwoFactorSetupPage() {
 
   async function handleSetup(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (actionSubmittingRef.current) return
+    actionSubmittingRef.current = true
     setError('')
     setSuccess('')
     setLoading(true)
@@ -88,12 +99,14 @@ export default function TwoFactorSetupPage() {
     } catch (setupError) {
       setError(getApiErrorMessage(setupError, 'Không thể tạo thiết lập TOTP.'))
     } finally {
+      actionSubmittingRef.current = false
       setLoading(false)
     }
   }
 
   async function handleEnable(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (actionSubmittingRef.current) return
     setError('')
     setSuccess('')
     if (expiresAt === null || Date.now() >= expiresAt) {
@@ -105,6 +118,7 @@ export default function TwoFactorSetupPage() {
       return
     }
 
+    actionSubmittingRef.current = true
     setLoading(true)
     try {
       await totpApi.enable(password, otp)
@@ -118,11 +132,14 @@ export default function TwoFactorSetupPage() {
     } catch (enableError) {
       setError(getApiErrorMessage(enableError, 'Không thể xác nhận TOTP. Kiểm tra mật khẩu và mã OTP.'))
     } finally {
+      actionSubmittingRef.current = false
       setLoading(false)
     }
   }
 
   async function handleCancel() {
+    if (actionSubmittingRef.current) return
+    actionSubmittingRef.current = true
     setError('')
     setSuccess('')
     setLoading(true)
@@ -137,6 +154,7 @@ export default function TwoFactorSetupPage() {
     } catch (cancelError) {
       setError(getApiErrorMessage(cancelError, 'Không thể hủy thiết lập TOTP.'))
     } finally {
+      actionSubmittingRef.current = false
       setLoading(false)
     }
   }
@@ -182,7 +200,6 @@ export default function TwoFactorSetupPage() {
             </div>
           )}
 
-          {statusLoading && <LoadingSpinner label="Đang đồng bộ trạng thái..." />}
           <div className="panel-actions"><button className="btn btn-secondary" type="button" onClick={() => void refreshStatus()} disabled={statusLoading || loading}><RefreshCw size={16} /> Làm mới</button><button className="btn btn-ghost" type="button" onClick={() => navigate('/security')}>Quay lại bảo mật</button></div>
         </section>
 
