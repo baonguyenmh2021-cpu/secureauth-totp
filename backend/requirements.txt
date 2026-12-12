@@ -17,7 +17,6 @@ email-validator==2.4.0
 # Authentication and Security
 pwdlib[argon2]==0.4.2
 cryptography==50.0.2
-python-multipart==0.0.34
 
 # QR Code
 qrcode[pil]==8.2

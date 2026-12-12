@@ -7,7 +7,6 @@ import secrets
 import re
 
 SECRET_BYTES = 20
-SECRET_LENGTH = 32
 _PATTERN = re.compile(r"[A-Z2-7]{32}", re.ASCII)
 
 

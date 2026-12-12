@@ -1,9 +1,3 @@
-def ratio(numerator: int, denominator: int) -> float:
-    if not 0 <= numerator <= denominator or denominator <= 0:
-        raise ValueError("Invalid counts")
-    return numerator / denominator
-
-
 def percentile95(samples):
     """Nearest-rank p95 in milliseconds; no samples means not measured."""
     from math import ceil, isfinite

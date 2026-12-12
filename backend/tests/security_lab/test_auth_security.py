@@ -17,7 +17,7 @@ from app.database.session import get_db
 from app.modules.auth.challenge_service import database_now
 from app.modules.auth.router import router
 from app.modules.auth.schemas import LoginRequest
-from app.modules.auth.service import AuthFailure, AuthService, OTPRequired, PasswordAuthenticated, RequestContext
+from app.modules.auth.service import AuthFailure, AuthService, OTPRequired, RequestContext
 from app.modules.auth.session_service import SessionService
 from app.modules.security_lab.service import SecurityAdapter
 from app.modules.two_factor.encryption import decrypt_secret

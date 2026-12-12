@@ -15,7 +15,6 @@ from sqlalchemy import func, select, text
 from app.database.models import LoginAttempt, RateLimitState, User
 from app.modules.auth.service import RequestContext
 from app.modules.security_lab.defenses.rate_limiter import RateLimiter, canonical_ip, decode_identifier_key
-from app.modules.security_lab.schemas import RateLimitPolicy
 from app.modules.security_lab.service import SecurityAdapter
 
 KEY = bytes(range(32))  # public synthetic test key; never runtime configuration

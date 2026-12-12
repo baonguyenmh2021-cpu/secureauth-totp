@@ -49,14 +49,13 @@ from time import monotonic, sleep
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
-from app.core.security import digest_token, generate_secure_token
-from app.database.models import AuthChallenge, AuthSession, TotpCredential
-from app.modules.auth.challenge_service import ChallengeService, database_now
+from app.core.security import generate_secure_token
+from app.database.models import AuthChallenge, AuthSession
+from app.modules.auth.challenge_service import ChallengeService
 from app.modules.two_factor.encryption import SecretEncryptionError, encrypt_secret
 from app.modules.two_factor.repository import CredentialRepository
-from app.modules.two_factor.secret_manager import generate_secret, decode_secret
+from app.modules.two_factor.secret_manager import generate_secret
 from app.modules.two_factor.service import TwoFactorService
-from app.modules.totp import calculate_time_step, generate_hotp, match_totp_step
 from tests.test_two_factor_setup import db, qa_connection, key, account, credential
 from tests.test_two_factor_verify import prepare_otp, wrong_otp
 from tests.integration.test_concurrency import qa, set_path, make_user

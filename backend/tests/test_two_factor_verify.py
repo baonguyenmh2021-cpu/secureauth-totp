@@ -59,7 +59,6 @@ from app.modules.auth.challenge_service import database_now
 from app.modules.auth.service import PasswordGate
 from app.modules.auth.session_service import SessionService
 from app.modules.totp import calculate_time_step, generate_hotp, match_totp_step
-from app.modules.two_factor.encryption import encrypt_secret
 from app.modules.two_factor.secret_manager import decode_secret
 from app.modules.two_factor.service import (
     LifecycleFailure, LifecycleSucceeded, ReauthGates, TwoFactorService,

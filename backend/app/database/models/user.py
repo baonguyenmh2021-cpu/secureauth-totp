@@ -1,5 +1,4 @@
 from typing import TYPE_CHECKING, Optional
-from sqlalchemy import BigInteger, CheckConstraint, Identity, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.database.base import Base, TimestampMixin
 from sqlalchemy import BigInteger, CheckConstraint, Identity, String, Text

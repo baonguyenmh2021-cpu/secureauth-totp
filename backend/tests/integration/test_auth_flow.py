@@ -111,8 +111,6 @@ from app.modules.auth.challenge_service import ChallengeService, ChallengeExpire
 from app.modules.auth.schemas import VerifyOTPRequest, LoginRequest
 from app.modules.auth.service import PasswordGate, RequestContext, OTPRequired
 from app.modules.auth.session_service import SessionService
-from app.modules.two_factor.service import TwoFactorService
-from app.modules.two_factor.encryption import SecretEncryptionError
 from app.modules.totp import match_totp_step
 from tests.test_two_factor_setup import db, qa_connection, key, account, credential, PASSWORD, SetupSecurityDouble
 from tests.test_two_factor_verify import prepare_otp, wrong_otp
