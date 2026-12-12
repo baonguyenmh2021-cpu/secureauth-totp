@@ -1,6 +1,6 @@
 # Tổng hợp Minh chứng & Số liệu Thực nghiệm (Research Evidence — ĐT16)
 
-> Tài liệu phục vụ viết báo cáo đồ án cuối kỳ môn An toàn Thông tin (10–20 trang), đề tài **ĐT16: Xác thực hai yếu tố bằng TOTP theo RFC 6238**. Mọi số liệu dưới đây đều được trích xuất từ mã nguồn và các lần chạy kiểm thử/đo đạc thực tế trên nhánh `develop` (trước commit).
+> Tài liệu phục vụ viết báo cáo đồ án cuối kỳ môn An toàn Thông tin (10–20 trang), đề tài **ĐT16: Xác thực hai yếu tố bằng TOTP theo RFC 6238**. Mọi số liệu dưới đây được trích xuất từ mã nguồn đã freeze và chạy thực nghiệm trên clean working tree nhánh `develop`.
 
 ---
 
@@ -8,15 +8,15 @@
 
 | Thuộc tính | Giá trị thực tế ghi nhận |
 |---|---|
-| **Nhánh Git & Commit gốc** | `develop` @ `71250b4aeab706b11e0c6206a0e21fb2715808c6` |
-| **Trạng thái Working Tree** | `dirty=true` (`backend_patch_sha256`: `3bfe2e0ab0cd842a457bb5974813efd1b4a437d6514d1dbae57819762a169383`; `combined_source_sha256` gồm `backend`, `data/test_vectors`, `scripts`: `a0dcc32b73bd6181bae32a35256e1c4fb8295948efb9b6f3c7d9230d64d470b4`) |
-| **Phiên đo thống nhất (`run_id`)** | `51f5f85cf51d4597a9b74ed83d586b24` @ `2026-12-12T06:06:23.279017+00:00` (UTC) — dùng chung cho mọi JSON API, CSV, summary & biểu đồ |
+| **Nhánh Git & Source Commit** | `develop` @ `4377f57a04821d817eb896f7d78ba11bf0e62a9a` |
+| **Trạng thái Working Tree khi đo** | `dirty=false` (`backend_dirty=false`, `source_dirty=false`, `working_tree_dirty=false`, `backend_patch_sha256=null`, `combined_source_sha256=null`) |
+| **Phiên đo thống nhất (`run_id`)** | `1e7e86e9d6f2449d93e749b750123706` @ `2026-12-12T06:29:41.670135+00:00` (UTC) — dùng chung cho mọi JSON API, CSV, summary & biểu đồ |
 | **Gói Handoff báo cáo** | [docs/report/handoff/](handoff/01_project_overview.md) (10 tệp chuyên đề `01`..`10`) |
 | **Hệ điều hành & Python** | Windows 10 \| Python `3.11.9` |
 | **Backend Stack** | FastAPI `0.165.0`, Uvicorn `0.54.0`, SQLAlchemy `2.1.9`, psycopg `3.3.9`, Alembic `1.20.1`, Pydantic `2.14.4`, `pwdlib[argon2]` `0.4.2`, `cryptography` `50.0.2`, `qrcode` `8.2` |
 | **Database** | PostgreSQL `18.6` (`secureauth_app` runtime / `secureauth_test` QA cô lập theo schema `qa_tv5_*`) |
 | **Frontend Stack** | React + TypeScript, Vite `8.3.8`, Vitest `5.1.2`, Testing Library, Oxlint |
-| **Lưu ý trước nghiệm thu cuối** | Do hiện tại dừng trước commit (`dirty=true`), sau khi chủ dự án duyệt và commit mã nguồn, cần chạy lại `backend/scripts/run_security_experiments.py` và `scripts/export_research_evidence.py` trên source sạch để sinh bộ artifact `dirty=false`. |
+| **Ghi chú tách Commit** | Toàn bộ bộ artifact `data/experiments/*` và `evidence/*` được tái sinh trên clean working tree của source commit `4377f57a04821d817eb896f7d78ba11bf0e62a9a`, sau đó đóng gói riêng trong Artifact Commit tiếp theo trên `develop`. |
 
 ---
 
@@ -122,8 +122,8 @@ Nguồn trích xuất thực tế: [rfc_vectors_verified_latest.json](../../evid
 | Cấp độ đo | Nguồn (`source`) | Tổng yêu cầu | Qua Verifier | Bị chặn | Tỷ lệ chặn | Độ trễ đo được | Kết quả xác minh bổ sung |
 |---|---|---:|---:|---:|---:|---|---|
 | Simulation không phòng thủ | `simulation` | 20 | 20 | 0 | 0.0% | — | Đối chứng cô lập không có `RateLimiter` |
-| Component (`RateLimiter`) | `measured_component` | 20 | 5 | 15 | 75.0% | `p95 = 0.0322 ms` (cùng run `51f5f85cf51d4597a9b74ed83d586b24` với JSON & CSV) | Microbenchmark trong bộ nhớ, không phải HTTP/DB |
-| **HTTP + PostgreSQL (`TestClient`)** | `measured_http_db` | 20 | 5 (`401`) | 15 (`429`) | **75.0%** | `mean = 321.776 ms`, **`p95 = 353.251 ms`** | `Retry-After: 60`; hết cooldown `+61s` thử OTP hợp lệ trả `HTTP 200`; `PASSWORD` scope vẫn `200` khi `OTP` đang bị khóa; IP khác đạt ngưỡng `30` cũng bị chặn `429` |
+| Component (`RateLimiter`) | `measured_component` | 20 | 5 | 15 | 75.0% | `p95 = 0.0504 ms` (cùng run `1e7e86e9d6f2449d93e749b750123706` với JSON & CSV) | Microbenchmark trong bộ nhớ, không phải HTTP/DB |
+| **HTTP + PostgreSQL (`TestClient`)** | `measured_http_db` | 20 | 5 (`401`) | 15 (`429`) | **75.0%** | `mean = 357.289 ms`, **`p95 = 422.607 ms`** | `Retry-After: 60`; hết cooldown `+61s` thử OTP hợp lệ trả `HTTP 200`; `PASSWORD` scope vẫn `200` khi `OTP` đang bị khóa; IP khác đạt ngưỡng `30` cũng bị chặn `429` |
 
 Biểu đồ đối chiếu: [rate_limit_comparison.png](../../evidence/security_lab/charts/rate_limit_comparison.png) ([SVG](../../evidence/security_lab/charts/rate_limit_comparison.svg)), dữ liệu thô: [rate_limit_results.csv](../../data/experiments/rate_limit_results.csv).
 
@@ -184,7 +184,7 @@ Biểu đồ: [replay_protection_levels.png](../../evidence/security_lab/charts/
 
 ## 7. Kết quả Hồi quy Toàn hệ thống, Tái lập & Browser E2E (`QA-01` / `QA-02`)
 
-Đợt kiểm thử chốt `Final QA` được chạy trên nhánh `develop` (`71250b4aeab706b11e0c6206a0e21fb2715808c6`, `dirty=true`) với toàn bộ Backend chạy **trong một lệnh `pytest tests` duy nhất** (không gộp kết quả nhiều đợt gây trùng test).
+Đợt kiểm thử chốt `Final QA` trên clean working tree được chạy trên nhánh `develop` tại Source Commit `4377f57a04821d817eb896f7d78ba11bf0e62a9a` với toàn bộ Backend chạy **trong một lệnh `pytest tests` duy nhất** (không gộp kết quả nhiều đợt gây trùng test).
 
 ### 7.1. Bảng tổng hợp kiểm thử toàn hệ thống
 
@@ -193,12 +193,12 @@ Biểu đồ: [replay_protection_levels.png](../../evidence/security_lab/charts/
 | Dependency integrity | `python -m pip check` | 1 | 0 | 0 | 0 | 0 | 0 | `No broken requirements found.` |
 | Alembic head check | `python -m alembic heads` | 1 | 0 | 0 | 0 | 0 | 0 | `0001_schema_v3 (head)` |
 | Baseline schema verify | `python scripts/verify_baseline.py` | 1 | 0 | 0 | 0 | 0 | 0 | `BASELINE SCHEMA MATCH: PASS` (7 tables, 55 cols, 87 constraints, 28 indexes, 3 triggers, 1 function, 5 sequences) |
-| **Unified Backend pytest** | `pytest tests --tb=short -ra` (toàn bộ `tests/`) | **1210** | 0 | 0 | 0 | 0 | 1 | **`collected 1210 items`**, `1210 passed, 1 warning in 414.76s (0:06:54)`; `1 StarletteDeprecationWarning` (`httpx2`) |
-| Reproducibility & `start_local` | Lockfile alignment (`46` specs), `npm ls` (`17` pkgs), empty schema `qa_repro_f47aa08d` (7/55), `start_local.py` start+stop | 1 | 0 | 0 | 0 | 0 | 0 | `health/db/frontend` đạt `200`, `clean_exit_code=0`, nhả cổng `8000` & `5173`; `.venv` cũ vẫn còn wheel dư `python-multipart` chưa gỡ |
+| **Unified Backend pytest** | `pytest tests --tb=short -ra` (toàn bộ `tests/`) | **1210** | 0 | 0 | 0 | 0 | 1 | **`collected 1210 items`**, `1210 passed, 1 warning in 404.66s (0:06:44)`; `1 StarletteDeprecationWarning` (`httpx2`) |
+| Reproducibility & `start_local` | Lockfile alignment (`46` specs), `npm ls` (`17` pkgs), empty schema `qa_repro_f47aa08d` (7/55), `start_local.py` start+stop | 1 | 0 | 0 | 0 | 0 | 0 | Kiểm tra trên source trước/khi freeze: `health/db/frontend` đạt `200`, `clean_exit_code=0`, nhả cổng `8000` & `5173`; `.venv` cũ vẫn còn wheel dư `python-multipart` |
 | Frontend TypeScript check | `npm.cmd run typecheck` | 1 | 0 | 0 | 0 | 0 | 0 | `tsc --noEmit` đạt (0 errors) |
-| Frontend Oxlint | `npm.cmd run lint` | 1 | 0 | 0 | 0 | 0 | 0 | `Found 0 warnings and 0 errors.` (`55` files / `104` rules, `151ms`) |
-| Frontend Vitest | `npx.cmd vitest run` | **29** | 0 | 0 | 0 | 0 | 0 | `Test Files 11 passed (11)`, `Tests 29 passed (29)` trong `22.72s` |
-| Frontend Production Build | `npm.cmd run build` | 1 | 0 | 0 | 0 | 0 | 0 | `2873 modules transformed`, built in `4.34s` |
+| Frontend Oxlint | `npm.cmd run lint` | 1 | 0 | 0 | 0 | 0 | 0 | `Found 0 warnings and 0 errors.` (`55` files / `104` rules, `74ms`) |
+| Frontend Vitest | `npx.cmd vitest run` | **29** | 0 | 0 | 0 | 0 | 0 | `Test Files 11 passed (11)`, `Tests 29 passed (29)` trong `22.75s` |
+| Frontend Production Build | `npm.cmd run build` | 1 | 0 | 0 | 0 | 0 | 0 | `2873 modules transformed`, built in `4.58s` |
 | Isolated Browser E2E (`Chrome CDP`) | Profile Chrome cô lập + schema tạm `qa_tv5_*` trên `secureauth_test` | 9 | 0 | 0 | 0 | 0 | 0 | 9 luồng PASS (`register`, `login`, `dashboard`, `security_settings`, `2fa_setup_cancel`, `verify_otp_synthetic`, `login_history`, `security_lab`, `logout`); `0` console/http errors; Web Storage trống; mobile `390x844` `overflow=0px`; xuất 12 PNG đã che QR/secret |
 
 ### 7.2. Trạng thái `QA-02` & Nghiệm thu Điện thoại Authenticator
@@ -211,8 +211,8 @@ Biểu đồ: [replay_protection_levels.png](../../evidence/security_lab/charts/
 ## 8. Hạn chế thực nghiệm & Hạng mục chưa xác minh (`MANUAL / PENDING`)
 
 1. **Quét QR bằng ứng dụng Authenticator trên điện thoại vật lý (`MANUAL / PENDING`):** Quy trình quét QR bằng camera điện thoại thật -> kích hoạt 2FA -> đăng nhập 2 bước -> tắt 2FA cần chủ dự án tự thực hiện và ghi nhận kết quả trước khi nộp.
-2. **Dữ liệu thí nghiệm ở trạng thái tiền commit (`dirty=true`):** `experiment_summary.json` và 3 JSON Lab hiện phản ánh trạng thái working tree trước commit (`combined_source_sha256` gồm cả `scripts/` và `data/test_vectors/`). Sau khi chủ dự án duyệt và commit source, cần chạy lại `scripts/export_research_evidence.py` trên clean tree để thu artifact `dirty=false`.
-3. **Môi trường localhost / TestClient:** Latency `mean=321.776 ms` / `p95=353.251 ms` phản ánh luồng FastAPI + PostgreSQL TestClient trên máy Windows local; không đại diện cho hạ tầng production nhiều worker qua TLS/internet.
+2. **Tái sinh Evidence trên clean working tree (`dirty=false`):** Bộ artifact `data/experiments/*` và `evidence/*` gắn `run_id = 1e7e86e9d6f2449d93e749b750123706` được xuất tự động trên Source Commit `4377f57a04821d817eb896f7d78ba11bf0e62a9a` không chỉnh sửa provenance thủ công.
+3. **Môi trường localhost / TestClient:** Latency `mean=357.289 ms` / `p95=422.607 ms` phản ánh luồng FastAPI + PostgreSQL TestClient trên máy Windows local; không đại diện cho hạ tầng production nhiều worker qua TLS/internet.
 4. **Activation Guard & Clean-clone thực tế:** Activation Guard cố ý giới hạn trong `APP_ENV=development` (`TOTP_ACTIVATION_APPROVED=true` chỉ ở `.env` local, `.env.example` giữ `false`). Ngoài ra, kiểm thử tái lập trên máy chưa chạy tải mới toàn bộ wheel từ PyPI/npm (clean-clone từ repo mới trên máy trống vẫn thuộc danh mục nghiệm thu bàn giao).
 5. **Tài liệu nộp bài cuối (`INCOMPLETE` ở dry-run kỹ thuật):** `BaoCao.pdf`, `Slide.pdf`/`Slide.pptx` và video demo `<= 5 phút` là đầu ra do nhóm biên tập từ bộ `docs/report/handoff/` và gói chứng cứ này (`scripts/prepare_submission.py`).
 

@@ -1,14 +1,14 @@
 # 05. Kết quả Kiểm thử & Thực nghiệm Khoa học
 
-> Mọi số liệu bên dưới trích xuất từ lần chạy thống nhất trên nhánh `develop` (`71250b4aeab706b11e0c6206a0e21fb2715808c6`, `dirty=true`, `run_id = 51f5f85cf51d4597a9b74ed83d586b24`, `measured_at = 2026-12-12T06:06:23.279017Z`) và nguồn chi tiết [research_evidence.md](../research_evidence.md).
+> Mọi số liệu bên dưới trích xuất từ lần chạy clean-tree trên nhánh `develop` tại Source Commit `4377f57a04821d817eb896f7d78ba11bf0e62a9a` (`dirty=false`, `run_id = 1e7e86e9d6f2449d93e749b750123706`, `measured_at = 2026-12-12T06:29:41.670135Z`) và nguồn chi tiết [research_evidence.md](../research_evidence.md).
 
 ## 1. Tổng hợp Hồi quy Toàn hệ thống (`Final Regression`)
 
 | Hạng mục | Lệnh chạy | Collected | PASS | FAIL | SKIPPED | DESELECTED | Warning | Thời gian |
 |---|---|---:|---:|---:|---:|---:|---:|---|
-| **Backend unified suite** | `pytest tests --tb=short -ra` (`secureauth_test`) | 1210 | **1210** | 0 | 0 | 0 | 1 | `414.76s (0:06:54)` |
-| **Frontend Vitest suite** | `npx.cmd vitest run` | 29 | **29** | 0 | 0 | 0 | 0 | `22.72s` |
-| **Frontend Static Checks** | `tsc --noEmit`, `oxlint` (`55` files), `vite build` (`2873` modules) | — | PASS | 0 | — | — | 0 | `build 4.34s` |
+| **Backend unified suite** | `pytest tests --tb=short -ra` (`secureauth_test`) | 1210 | **1210** | 0 | 0 | 0 | 1 | `404.66s (0:06:44)` |
+| **Frontend Vitest suite** | `npx.cmd vitest run` | 29 | **29** | 0 | 0 | 0 | 0 | `22.75s` |
+| **Frontend Static Checks** | `tsc --noEmit`, `oxlint` (`55` files), `vite build` (`2873` modules) | — | PASS | 0 | — | — | 0 | `build 4.58s`, `oxlint 74ms` |
 | **Catalog & Env Preflight** | `pip check`, `alembic heads`, `verify_baseline.py`, empty DDL schema | — | PASS | 0 | — | — | 0 | Schema 7 bảng / 55 cột khớp 100% |
 | **Browser E2E (Isolated Chrome)** | CDP trên profile riêng + schema tạm `qa_tv5_*` | 9 luồng | **9** | 0 | 0 | 0 | 0 | `44s`, 12 screenshots, `0` JS/HTTP errors |
 
@@ -50,13 +50,13 @@
 
 ## 4. Số liệu Thực nghiệm Chi tiết (`EXP-01`, `EXP-02`, `EXP-03`)
 
-### 4.1. EXP-01 — Rate Limiting (Cùng phiên đo `51f5f85cf51d4597a9b74ed83d586b24`)
+### 4.1. EXP-01 — Rate Limiting (Cùng phiên đo `1e7e86e9d6f2449d93e749b750123706`)
 
 | Cấp độ | Nguồn | Tổng thử | Qua Verifier | Bị chặn | Tỷ lệ chặn | Độ trễ đo | Chi tiết kỹ thuật |
 |---|---|---:|---:|---:|---:|---|---|
 | Simulation không phòng thủ | `simulation` | 20 | 20 | 0 | 0.0% | — | Đối chứng lý thuyết không giới hạn tốc độ |
-| Component (`RateLimiter`) | `measured_component` | 20 | 5 | 15 | 75.0% | `p95 = 0.0322 ms` | Đo component trong bộ nhớ ([rate_limit_results.json](../../../data/experiments/rate_limit_results.json)) |
-| **HTTP + PostgreSQL (`TestClient`)** | `measured_http_db` | 20 | 5 (`401`) | 15 (`429`) | **75.0%** | `mean = 321.776 ms`, **`p95 = 353.251 ms`** | `Retry-After=60s`; phục hồi `HTTP 200` sau cooldown; scope `PASSWORD` & ngưỡng IP 30 độc lập |
+| Component (`RateLimiter`) | `measured_component` | 20 | 5 | 15 | 75.0% | `p95 = 0.0504 ms` | Đo component trong bộ nhớ ([rate_limit_results.json](../../../data/experiments/rate_limit_results.json)) |
+| **HTTP + PostgreSQL (`TestClient`)** | `measured_http_db` | 20 | 5 (`401`) | 15 (`429`) | **75.0%** | `mean = 357.289 ms`, **`p95 = 422.607 ms`** | `Retry-After=60s`; phục hồi `HTTP 200` sau cooldown; scope `PASSWORD` & ngưỡng IP 30 độc lập |
 
 ### 4.2. EXP-02 — Clock Drift (`195` ca = `5` vị trí `0,1,15,28,29s` × `13` offsets `-90..+90s` × `3` windows)
 

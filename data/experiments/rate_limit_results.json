@@ -1,7 +1,7 @@
 {
   "source": "measured",
-  "run_id": "51f5f85cf51d4597a9b74ed83d586b24",
-  "commit": "71250b4aeab706b11e0c6206a0e21fb2715808c6",
+  "run_id": "1e7e86e9d6f2449d93e749b750123706",
+  "commit": "4377f57a04821d817eb896f7d78ba11bf0e62a9a",
   "config": {
     "profile": {
       "algorithm": "SHA1",
@@ -18,10 +18,10 @@
       "block_seconds": 60
     }
   },
-  "measured_at": "2026-12-12T06:06:23.279017Z",
+  "measured_at": "2026-12-12T06:29:41.670135Z",
   "component": "rate_limiter",
-  "dirty": true,
-  "patch_sha256": "a0dcc32b73bd6181bae32a35256e1c4fb8295948efb9b6f3c7d9230d64d470b4",
+  "dirty": false,
+  "patch_sha256": null,
   "before": {
     "total": 20,
     "checked": 20,
@@ -34,5 +34,5 @@
     "blocked": 15,
     "accepted": 0
   },
-  "p95_ms": 0.0322
+  "p95_ms": 0.0504
 }

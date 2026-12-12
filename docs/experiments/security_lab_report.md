@@ -195,14 +195,14 @@ Mục tiêu:
 
 Đây là threat model định tính, không phải kết luận lỗ hổng đã tái hiện.
 
-## 4. Environment & Provenance Record (Measured Pre-Commit Run)
+## 4. Environment & Provenance Record (Clean-Tree Run)
 
-> Lưu ý provenance: Các số liệu dưới đây được đo trực tiếp trên working tree nhánh `develop` (trước commit, `dirty=true`) tại commit gốc `71250b4aeab706b11e0c6206a0e21fb2715808c6`. Sau khi chủ dự án duyệt và commit mã nguồn, cần chạy lại `backend/scripts/run_security_experiments.py` và `scripts/export_research_evidence.py` trên source sạch để sinh bộ artifact cuối với `dirty=false`.
+> Ghi chú provenance: Toàn bộ số liệu và artifact bên dưới được đo lại tự động trên clean working tree nhánh `develop` tại Source Commit `4377f57a04821d817eb896f7d78ba11bf0e62a9a` (`dirty=false`, `patch_sha256=null`) bằng quy trình thống nhất một phiên đo (`scripts/export_research_evidence.py`).
 
 | Field | Actual value |
 |---|---|
-| Commit base / Working tree | `71250b4aeab706b11e0c6206a0e21fb2715808c6` (`backend_dirty=true`, `backend_patch_sha256=ad41847bdd8a9d6b9dbdc5ef05f8058ae7d09bf5e2d28dd35ad57ee6903157c3`) |
-| Measured at UTC | `2026-12-12T05:32:16Z` (`export_research_evidence.py`) / `2026-12-12T05:32:12Z` (`run_security_experiments.py`, `run_id=4f613e65064a4b479fa783ee48bc28ff`) |
+| Source Commit / Working tree | `4377f57a04821d817eb896f7d78ba11bf0e62a9a` (`dirty=false`, `backend_dirty=false`, `source_dirty=false`, `working_tree_dirty=false`, `patch_sha256=null`) |
+| Measured at UTC | `2026-12-12T06:29:41.670135+00:00` (`run_id=1e7e86e9d6f2449d93e749b750123706`, thống nhất cho mọi JSON, CSV, summary & charts) |
 | OS / Runtime | Windows 10 \| Python `3.11.9` |
 | Database Target | `PostgreSQL 18.6` (`secureauth_test`, role `secureauth_app`, schema cô lập `qa_tv5_*`) |
 | Website TOTP Profile | `SHA1` \| `6 digits` \| `period=30s` \| `T0=0` \| `window=1` (runtime) |
@@ -238,10 +238,10 @@ Cùng một tập synthetic requests trong harness, Rate Limiting server-side l�
 | Cấp độ thực nghiệm | Nguồn | Tổng thử | Qua Verifier | Bị chặn | Tỷ lệ chặn | Độ trễ p95 (ms) | Ghi chú đo thực tế |
 |---|---|---:|---:|---:|---:|---:|---|
 | Simulation (không phòng thủ) | `simulation` | 20 | 20 | 0 | 0.0% | — | Đối chứng cô lập không có `RateLimiter` |
-| Component (`RateLimiter` cô lập) | `measured_component` | 20 | 5 | 15 | 75.0% | 0.0272 / 0.0309 | Microbenchmark component bộ nhớ (`export_research_evidence.py` / `run_security_experiments.py`) |
-| HTTP + PostgreSQL (`TestClient`) | `measured_http_db` | 20 | 5 (`401`) | 15 (`429`) | 75.0% | 352.868 (mean 263.083) | `Retry-After=60s`; sau cooldown `+61s` xác minh OTP hợp lệ đạt `HTTP 200`; scope `PASSWORD` & IP threshold `30` độc lập |
+| Component (`RateLimiter` cô lập) | `measured_component` | 20 | 5 | 15 | 75.0% | `0.0504` | Microbenchmark component bộ nhớ (cùng `run_id=1e7e86e9d6f2449d93e749b750123706`) |
+| HTTP + PostgreSQL (`TestClient`) | `measured_http_db` | 20 | 5 (`401`) | 15 (`429`) | 75.0% | `422.607` (mean `357.289`) | `Retry-After=60s`; sau cooldown `+61s` xác minh OTP hợp lệ đạt `HTTP 200`; scope `PASSWORD` & IP threshold `30` độc lập |
 
-- Phân biệt nguồn: độ trễ `~0.03 ms` là component microbenchmark trong RAM; độ trễ `263.083 ms` mean / `352.868 ms` p95 phản ánh luồng đầy đủ `FastAPI` + PostgreSQL row locks (`RateLimitState` -> `User` -> `TotpCredential` -> `AuthChallenge`) + Fernet decryption.
+- Phân biệt nguồn: độ trễ `0.0504 ms` là component microbenchmark trong RAM; độ trễ `357.289 ms` mean / `422.607 ms` p95 phản ánh luồng đầy đủ `FastAPI` + PostgreSQL row locks (`RateLimitState` -> `User` -> `TotpCredential` -> `AuthChallenge`) + Fernet decryption.
 - Biểu đồ: `evidence/security_lab/charts/rate_limit_comparison.svg` & `.png`.
 
 ## 6. Experiment B – Clock Drift
@@ -315,7 +315,7 @@ Biểu đồ: `evidence/security_lab/charts/replay_protection_levels.svg` & `.pn
 
 ## 9. Results summary & Provenance
 
-Các kết quả định lượng đã được đo thực tế trên `develop` trước commit (`dirty=true`, commit gốc `71250b4aeab706b11e0c6206a0e21fb2715808c6`), xuất đồng bộ sang `data/experiments/*.csv`, `data/experiments/*.json`, `evidence/security_lab/*` và tổng hợp đầy đủ kèm danh mục >= 20 test case truy vết trong [docs/report/research_evidence.md](../report/research_evidence.md). Sau khi chủ dự án duyệt commit, chạy lại `backend/scripts/run_security_experiments.py` và `scripts/export_research_evidence.py` trên HEAD sạch để ghi nhận artifact cuối `dirty=false`.
+Các kết quả định lượng đã được đo lại thực tế trên clean tree của nhánh `develop` tại Source Commit `4377f57a04821d817eb896f7d78ba11bf0e62a9a` (`dirty=false`, `run_id=1e7e86e9d6f2449d93e749b750123706`), xuất đồng bộ sang `data/experiments/*.csv`, `data/experiments/*.json`, `evidence/security_lab/*` và tổng hợp đầy đủ kèm danh mục 24 test case truy vết trong [docs/report/research_evidence.md](../report/research_evidence.md).
 
 ## 10. Threat-to-mitigation discussion
 
