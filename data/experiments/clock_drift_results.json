@@ -1,7 +1,7 @@
 {
   "source": "measured",
-  "run_id": "1ffe8d1de89e4c29a56d27fae9d13734",
-  "commit": "fb2475ca2d5fb1be357eaba6c09fea769025558b",
+  "run_id": "51f5f85cf51d4597a9b74ed83d586b24",
+  "commit": "71250b4aeab706b11e0c6206a0e21fb2715808c6",
   "config": {
     "profile": {
       "algorithm": "SHA1",
@@ -10,7 +10,7 @@
       "t0": 0,
       "window": 2
     },
-    "iterations": 39,
+    "iterations": 195,
     "policy": {
       "account_failures": 5,
       "ip_failures": 30,
@@ -18,12 +18,194 @@
       "block_seconds": 60
     }
   },
-  "measured_at": "2026-12-06T06:38:32.397739Z",
+  "measured_at": "2026-12-12T06:06:23.279017Z",
   "component": "core_totp",
-  "dirty": false,
-  "patch_sha256": null,
+  "dirty": true,
+  "patch_sha256": "a0dcc32b73bd6181bae32a35256e1c4fb8295948efb9b6f3c7d9230d64d470b4",
   "rows": [
     {
+      "server_time": 1800000000,
+      "client_time": 1799999910,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999925,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999940,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999955,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999970,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999985,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000000,
+      "window": 0,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000015,
+      "window": 0,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000030,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000045,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000060,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000075,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000090,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999911,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999926,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999941,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999956,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999971,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999986,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000001,
+      "window": 0,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000016,
+      "window": 0,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000031,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000046,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000061,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000076,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000091,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
       "server_time": 1800000015,
       "client_time": 1799999925,
       "window": 0,
@@ -115,6 +297,370 @@
       "accepted": false
     },
     {
+      "server_time": 1800000028,
+      "client_time": 1799999938,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1799999953,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1799999968,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1799999983,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1799999998,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000013,
+      "window": 0,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000028,
+      "window": 0,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000043,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000058,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000073,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000088,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000103,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000118,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999939,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999954,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999969,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999984,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999999,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000014,
+      "window": 0,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000029,
+      "window": 0,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000044,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000059,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000074,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000089,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000104,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000119,
+      "window": 0,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999910,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999925,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999940,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999955,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999970,
+      "window": 1,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999985,
+      "window": 1,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000000,
+      "window": 1,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000015,
+      "window": 1,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000030,
+      "window": 1,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000045,
+      "window": 1,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000060,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000075,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000090,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999911,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999926,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999941,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999956,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999971,
+      "window": 1,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999986,
+      "window": 1,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000001,
+      "window": 1,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000016,
+      "window": 1,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000031,
+      "window": 1,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000046,
+      "window": 1,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000061,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000076,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000091,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
       "server_time": 1800000015,
       "client_time": 1799999925,
       "window": 1,
@@ -202,6 +748,370 @@
       "server_time": 1800000015,
       "client_time": 1800000105,
       "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1799999938,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1799999953,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1799999968,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1799999983,
+      "window": 1,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1799999998,
+      "window": 1,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000013,
+      "window": 1,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000028,
+      "window": 1,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000043,
+      "window": 1,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000058,
+      "window": 1,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000073,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000088,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000103,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000118,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999939,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999954,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999969,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999984,
+      "window": 1,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999999,
+      "window": 1,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000014,
+      "window": 1,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000029,
+      "window": 1,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000044,
+      "window": 1,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000059,
+      "window": 1,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000074,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000089,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000104,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000119,
+      "window": 1,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999910,
+      "window": 2,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999925,
+      "window": 2,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999940,
+      "window": 2,
+      "matched_step": 59999998,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999955,
+      "window": 2,
+      "matched_step": 59999998,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999970,
+      "window": 2,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1799999985,
+      "window": 2,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000000,
+      "window": 2,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000015,
+      "window": 2,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000030,
+      "window": 2,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000045,
+      "window": 2,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000060,
+      "window": 2,
+      "matched_step": 60000002,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000075,
+      "window": 2,
+      "matched_step": 60000002,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000000,
+      "client_time": 1800000090,
+      "window": 2,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999911,
+      "window": 2,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999926,
+      "window": 2,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999941,
+      "window": 2,
+      "matched_step": 59999998,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999956,
+      "window": 2,
+      "matched_step": 59999998,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999971,
+      "window": 2,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1799999986,
+      "window": 2,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000001,
+      "window": 2,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000016,
+      "window": 2,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000031,
+      "window": 2,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000046,
+      "window": 2,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000061,
+      "window": 2,
+      "matched_step": 60000002,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000076,
+      "window": 2,
+      "matched_step": 60000002,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000001,
+      "client_time": 1800000091,
+      "window": 2,
       "matched_step": null,
       "accepted": false
     },
@@ -292,6 +1202,188 @@
     {
       "server_time": 1800000015,
       "client_time": 1800000105,
+      "window": 2,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1799999938,
+      "window": 2,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1799999953,
+      "window": 2,
+      "matched_step": 59999998,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1799999968,
+      "window": 2,
+      "matched_step": 59999998,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1799999983,
+      "window": 2,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1799999998,
+      "window": 2,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000013,
+      "window": 2,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000028,
+      "window": 2,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000043,
+      "window": 2,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000058,
+      "window": 2,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000073,
+      "window": 2,
+      "matched_step": 60000002,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000088,
+      "window": 2,
+      "matched_step": 60000002,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000103,
+      "window": 2,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000028,
+      "client_time": 1800000118,
+      "window": 2,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999939,
+      "window": 2,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999954,
+      "window": 2,
+      "matched_step": 59999998,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999969,
+      "window": 2,
+      "matched_step": 59999998,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999984,
+      "window": 2,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1799999999,
+      "window": 2,
+      "matched_step": 59999999,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000014,
+      "window": 2,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000029,
+      "window": 2,
+      "matched_step": 60000000,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000044,
+      "window": 2,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000059,
+      "window": 2,
+      "matched_step": 60000001,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000074,
+      "window": 2,
+      "matched_step": 60000002,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000089,
+      "window": 2,
+      "matched_step": 60000002,
+      "accepted": true
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000104,
+      "window": 2,
+      "matched_step": null,
+      "accepted": false
+    },
+    {
+      "server_time": 1800000029,
+      "client_time": 1800000119,
       "window": 2,
       "matched_step": null,
       "accepted": false

@@ -1,0 +1,309 @@
+{
+  "provenance": {
+    "run_id": "51f5f85cf51d4597a9b74ed83d586b24",
+    "commit": "71250b4aeab706b11e0c6206a0e21fb2715808c6",
+    "source_scopes": [
+      "backend",
+      "data/test_vectors",
+      "scripts"
+    ],
+    "backend_dirty": true,
+    "source_dirty": true,
+    "working_tree_dirty": true,
+    "backend_patch_sha256": "3bfe2e0ab0cd842a457bb5974813efd1b4a437d6514d1dbae57819762a169383",
+    "combined_source_sha256": "a0dcc32b73bd6181bae32a35256e1c4fb8295948efb9b6f3c7d9230d64d470b4",
+    "staged_files": [],
+    "unstaged_files": [
+      "PROJECT_STRUCTURE.md",
+      "README.md",
+      "backend/.env.example",
+      "backend/alembic/script.py.mako",
+      "backend/app/database/models/totp_credential.py",
+      "backend/app/database/models/user.py",
+      "backend/app/modules/security_lab/analysis/metrics.py",
+      "backend/app/modules/security_lab/defenses/security_logger.py",
+      "backend/app/modules/security_lab/experiments/clock_drift_experiment.py",
+      "backend/app/modules/totp/totp.py",
+      "backend/app/modules/two_factor/secret_manager.py",
+      "backend/requirements-lock.txt",
+      "backend/requirements.txt",
+      "backend/scripts/run_security_experiments.py",
+      "backend/tests/integration/conftest.py",
+      "backend/tests/integration/test_auth_flow.py",
+      "backend/tests/integration/test_full_workflow.py",
+      "backend/tests/integration/test_migration.py",
+      "backend/tests/integration/test_security_flow.py",
+      "backend/tests/integration/test_two_factor_flow.py",
+      "backend/tests/security_lab/test_auth_security.py",
+      "backend/tests/security_lab/test_clock_drift.py",
+      "backend/tests/security_lab/test_group_e_experiments.py",
+      "backend/tests/security_lab/test_group_e_v2.py",
+      "backend/tests/security_lab/test_otp_login_integration.py",
+      "backend/tests/security_lab/test_rate_limiter.py",
+      "backend/tests/security_lab/test_replay_security.py",
+      "backend/tests/test_auth_login.py",
+      "backend/tests/test_auth_register.py",
+      "backend/tests/test_auth_session.py",
+      "backend/tests/test_otp_replay.py",
+      "backend/tests/test_totp_verify.py",
+      "backend/tests/test_two_factor_verify.py",
+      "data/experiments/clock_drift_results.json",
+      "data/experiments/rate_limit_results.json",
+      "data/experiments/replay_results.json",
+      "docs/architecture/authentication_api.md",
+      "docs/architecture/authentication_design_review.md",
+      "docs/architecture/authentication_sequence.md",
+      "docs/architecture/frontend.md",
+      "docs/architecture/system_architecture.md",
+      "docs/database/data_dictionary.md",
+      "docs/database/erd.dbml",
+      "docs/experiments/security_lab_report.md",
+      "docs/guides/api_contract.md",
+      "docs/guides/demo_guide.md",
+      "docs/guides/installation.md",
+      "docs/guides/testing_guide.md",
+      "frontend/index.html",
+      "frontend/src/App.css",
+      "frontend/src/components/charts/ClockDriftChart.tsx",
+      "frontend/src/components/charts/ReplayProtectionChart.tsx",
+      "frontend/src/contexts/AuthContext.tsx",
+      "frontend/src/pages/Login/LoginPage.tsx",
+      "frontend/src/pages/Register/RegisterPage.tsx",
+      "frontend/src/pages/SecuritySettings/SecuritySettingsPage.tsx",
+      "frontend/src/pages/TwoFactorSetup/TwoFactorSetupPage.tsx",
+      "frontend/src/pages/VerifyOTP/VerifyOTPPage.tsx",
+      "frontend/src/services/apiErrors.ts",
+      "frontend/src/services/authApi.ts",
+      "frontend/src/tests/AuthContext.test.tsx",
+      "frontend/src/tests/LoginPage.test.tsx",
+      "frontend/src/tests/SecurityLabPage.test.tsx",
+      "frontend/src/tests/TwoFactorSetupPage.test.tsx",
+      "frontend/src/tests/VerifyOTPPage.test.tsx",
+      "frontend/src/types/auth.types.ts",
+      "frontend/src/types/security.types.ts"
+    ],
+    "untracked_source_files": [
+      "scripts/export_research_evidence.py",
+      "scripts/prepare_submission.py",
+      "scripts/start_local.py"
+    ],
+    "measured_at_utc": "2026-12-12T06:06:23.279017+00:00",
+    "environment": {
+      "os": "Windows 10",
+      "python": "3.11.9",
+      "postgresql": "PostgreSQL 18.6 on x86_64-windows, compiled by msvc-19.44.35228, 64-bit"
+    }
+  },
+  "rfc4226_count": 10,
+  "rfc4226_passed": 10,
+  "rfc4226_rows": [
+    {
+      "counter": 0,
+      "expected": "755224",
+      "actual": "755224",
+      "passed": true
+    },
+    {
+      "counter": 1,
+      "expected": "287082",
+      "actual": "287082",
+      "passed": true
+    },
+    {
+      "counter": 2,
+      "expected": "359152",
+      "actual": "359152",
+      "passed": true
+    },
+    {
+      "counter": 3,
+      "expected": "969429",
+      "actual": "969429",
+      "passed": true
+    },
+    {
+      "counter": 4,
+      "expected": "338314",
+      "actual": "338314",
+      "passed": true
+    },
+    {
+      "counter": 5,
+      "expected": "254676",
+      "actual": "254676",
+      "passed": true
+    },
+    {
+      "counter": 6,
+      "expected": "287922",
+      "actual": "287922",
+      "passed": true
+    },
+    {
+      "counter": 7,
+      "expected": "162583",
+      "actual": "162583",
+      "passed": true
+    },
+    {
+      "counter": 8,
+      "expected": "399871",
+      "actual": "399871",
+      "passed": true
+    },
+    {
+      "counter": 9,
+      "expected": "520489",
+      "actual": "520489",
+      "passed": true
+    }
+  ],
+  "rfc6238_count": 18,
+  "rfc6238_passed": 18,
+  "rfc6238_rows": [
+    {
+      "timestamp": 59,
+      "step": 1,
+      "algorithm": "sha1",
+      "expected": "94287082",
+      "actual": "94287082",
+      "passed": true
+    },
+    {
+      "timestamp": 59,
+      "step": 1,
+      "algorithm": "sha256",
+      "expected": "46119246",
+      "actual": "46119246",
+      "passed": true
+    },
+    {
+      "timestamp": 59,
+      "step": 1,
+      "algorithm": "sha512",
+      "expected": "90693936",
+      "actual": "90693936",
+      "passed": true
+    },
+    {
+      "timestamp": 1111111109,
+      "step": 37037036,
+      "algorithm": "sha1",
+      "expected": "07081804",
+      "actual": "07081804",
+      "passed": true
+    },
+    {
+      "timestamp": 1111111109,
+      "step": 37037036,
+      "algorithm": "sha256",
+      "expected": "68084774",
+      "actual": "68084774",
+      "passed": true
+    },
+    {
+      "timestamp": 1111111109,
+      "step": 37037036,
+      "algorithm": "sha512",
+      "expected": "25091201",
+      "actual": "25091201",
+      "passed": true
+    },
+    {
+      "timestamp": 1111111111,
+      "step": 37037037,
+      "algorithm": "sha1",
+      "expected": "14050471",
+      "actual": "14050471",
+      "passed": true
+    },
+    {
+      "timestamp": 1111111111,
+      "step": 37037037,
+      "algorithm": "sha256",
+      "expected": "67062674",
+      "actual": "67062674",
+      "passed": true
+    },
+    {
+      "timestamp": 1111111111,
+      "step": 37037037,
+      "algorithm": "sha512",
+      "expected": "99943326",
+      "actual": "99943326",
+      "passed": true
+    },
+    {
+      "timestamp": 1234567890,
+      "step": 41152263,
+      "algorithm": "sha1",
+      "expected": "89005924",
+      "actual": "89005924",
+      "passed": true
+    },
+    {
+      "timestamp": 1234567890,
+      "step": 41152263,
+      "algorithm": "sha256",
+      "expected": "91819424",
+      "actual": "91819424",
+      "passed": true
+    },
+    {
+      "timestamp": 1234567890,
+      "step": 41152263,
+      "algorithm": "sha512",
+      "expected": "93441116",
+      "actual": "93441116",
+      "passed": true
+    },
+    {
+      "timestamp": 2000000000,
+      "step": 66666666,
+      "algorithm": "sha1",
+      "expected": "69279037",
+      "actual": "69279037",
+      "passed": true
+    },
+    {
+      "timestamp": 2000000000,
+      "step": 66666666,
+      "algorithm": "sha256",
+      "expected": "90698825",
+      "actual": "90698825",
+      "passed": true
+    },
+    {
+      "timestamp": 2000000000,
+      "step": 66666666,
+      "algorithm": "sha512",
+      "expected": "38618901",
+      "actual": "38618901",
+      "passed": true
+    },
+    {
+      "timestamp": 20000000000,
+      "step": 666666666,
+      "algorithm": "sha1",
+      "expected": "65353130",
+      "actual": "65353130",
+      "passed": true
+    },
+    {
+      "timestamp": 20000000000,
+      "step": 666666666,
+      "algorithm": "sha256",
+      "expected": "77737706",
+      "actual": "77737706",
+      "passed": true
+    },
+    {
+      "timestamp": 20000000000,
+      "step": 666666666,
+      "algorithm": "sha512",
+      "expected": "47863826",
+      "actual": "47863826",
+      "passed": true
+    }
+  ]
+}

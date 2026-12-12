@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="420" font-family="Segoe UI, Arial, sans-serif">
+  <rect width="880" height="420" fill="#ffffff"/>
+  <text x="440" y="34" font-size="20" font-weight="bold" text-anchor="middle" fill="#0f172a">EXP-01: Rate Limiting (No-Defense Simulation vs Component &amp; HTTP/DB Defense)</text>
+  <text x="440" y="56" font-size="13" text-anchor="middle" fill="#475569">20 synthetic wrong OTP attempts per setup (Policy: 5 account failures / 60s block)</text>
+  <line x1="90" y1="330" x2="820" y2="330" stroke="#94a3b8" stroke-width="1.5"/>
+  <line x1="90" y1="90" x2="90" y2="330" stroke="#94a3b8" stroke-width="1.5"/>
+  <!-- No defense -->
+  <rect x="145" y="130" width="65" height="200" fill="#2563eb" rx="4"/>
+  <text x="177" y="122" font-size="13" font-weight="bold" text-anchor="middle" fill="#0f172a">20</text>
+  <rect x="220" y="328" width="65" height="2" fill="#dc2626"/>
+  <text x="252" y="320" font-size="13" font-weight="bold" text-anchor="middle" fill="#dc2626">0</text>
+  <text x="215" y="355" font-size="13" text-anchor="middle" fill="#0f172a">Simulation (No Defense)</text>
+  <!-- Component RateLimiter -->
+  <rect x="395" y="280" width="65" height="50" fill="#2563eb" rx="4"/>
+  <text x="427" y="272" font-size="13" font-weight="bold" text-anchor="middle" fill="#0f172a">5</text>
+  <rect x="470" y="180" width="65" height="150" fill="#dc2626" rx="4"/>
+  <text x="502" y="172" font-size="13" font-weight="bold" text-anchor="middle" fill="#dc2626">15</text>
+  <text x="465" y="355" font-size="13" text-anchor="middle" fill="#0f172a">RateLimiter (p95=0.0322 ms)</text>
+  <!-- HTTP + PG -->
+  <rect x="645" y="280" width="65" height="50" fill="#2563eb" rx="4"/>
+  <text x="677" y="272" font-size="13" font-weight="bold" text-anchor="middle" fill="#0f172a">5</text>
+  <rect x="720" y="180" width="65" height="150" fill="#dc2626" rx="4"/>
+  <text x="752" y="172" font-size="13" font-weight="bold" text-anchor="middle" fill="#dc2626">15</text>
+  <text x="715" y="355" font-size="13" text-anchor="middle" fill="#0f172a">HTTP 429 + PG (p95=353.251 ms)</text>
+  <!-- Legend -->
+  <rect x="280" y="382" width="16" height="14" fill="#2563eb"/><text x="302" y="394" font-size="12" fill="#0f172a">Checked (Forwarded to Verifier)</text>
+  <rect x="520" y="382" width="16" height="14" fill="#dc2626"/><text x="542" y="394" font-size="12" fill="#0f172a">Blocked Before Verifier (75.0%)</text>
+</svg>

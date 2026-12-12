@@ -1,0 +1,4 @@
+experiment_level,source,total_requests,checked,blocked,accepted,block_rate_pct,p95_ms,notes
+simulation_no_defense,simulation,20,20,0,0,0.0,,Isolated baseline without RateLimiter
+component_rate_limiter,measured_component,20,5,15,0,75.0,0.0322,In-memory/component 20 wrong synthetic OTPs
+http_postgresql_integration,measured_http_db,20,5,15,0,75.0,353.251,TestClient+PostgreSQL; Retry-After=60s; post_cooldown_http=200
