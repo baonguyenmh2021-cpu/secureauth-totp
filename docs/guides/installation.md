@@ -17,9 +17,9 @@
 | Mã tài liệu | D22 |
 | Owner | Nhóm + TV6 |
 | Reviewer | TV2, TV3, TV6 |
-| Phiên bản | 0.1 – 30/11/2026 |
-| Trạng thái | **DRAFT – dựa trên README Foundation; cần xác minh clean-clone và từng máy** |
-| Phạm vi | Windows 11, local development |
+| Phiên bản | 1.0 – Cập nhật theo baseline hiện tại |
+| Trạng thái | **Cập nhật theo codebase `develop`; hỗ trợ preflight/launch một lệnh (`scripts/start_local.py`)** |
+| Phạm vi | Windows 11, local development & QA cô lập |
 
 > Hướng dẫn dùng README Foundation làm nguồn. Không giả định nghiệp vụ, 7 bảng, migration hoặc mọi test đã sẵn sàng. Trước lệnh có thể thay đổi dữ liệu, xác minh repository/branch/database và làm theo TV6.
 
@@ -130,6 +130,22 @@ npm.cmd ci
 `npm ci` dùng lockfile đã commit. Chỉ dùng `npm.cmd install` khi thay dependencies và được TV3 review. Không commit `node_modules/` hoặc `dist/`.
 
 ## 8. Khởi động local
+
+### Cách 1 (Khuyến nghị): Khởi động một lệnh kèm kiểm tra prerequisites
+
+Từ repository root, kiểm tra môi trường mà không sửa cấu hình hay đụng dữ liệu DB:
+```powershell
+backend\.venv\Scripts\python.exe scripts/start_local.py --check-only
+```
+
+Khởi động đồng thời Backend (`uvicorn` không bật `--proxy-headers` để giữ nguyên ASGI peer IP) và Frontend (`vite`):
+```powershell
+backend\.venv\Scripts\python.exe scripts/start_local.py
+```
+
+Script không tạo hoặc ghi đè `backend/.env` và không chạy migration/DDL trên database hiện có.
+
+### Cách 2: Chạy thủ công hai Terminal
 
 Terminal 1 – Backend:
 ```powershell

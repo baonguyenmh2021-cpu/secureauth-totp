@@ -193,11 +193,11 @@ Các bước 5–6 chạy trong transaction nghiệp vụ, không hiểu sơ đ�
 
 | API | UC | SPEC-AUTH chính | AC-AUTH chính | Test file |
 |---|---|---|---|---|
-| Register | 01 | 01–06 | 01,02,18 | test_auth_register.py |
-| Login | 02 | 07–18,25–30 | 03–05,15,17 | test_auth_login.py |
-| Verify OTP | 03 | 13–30 | 06–10,15,17 | test_auth_challenge.py |
-| Me | 04 | 26–29,31 | 11,12,16,18 | test_auth_session.py |
-| Logout | 05 | 27–32 | 12,13,16 | test_auth_session.py |
+| Register | 01 | 01–06 | 01,02,18 | test_auth_schemas.py; integration/test_auth_*.py |
+| Login | 02 | 07–18,25–30 | 03–05,15,17 | test_auth_schemas.py; integration/test_auth_*.py |
+| Verify OTP | 03 | 13–30 | 06–10,15,17 | integration/test_auth_token_services.py; test_auth_flow.py |
+| Me | 04 | 26–29,31 | 11,12,16,18 | integration/test_auth_http.py; test_auth_flow.py |
+| Logout | 05 | 27–32 | 12,13,16 | integration/test_auth_http.py; test_auth_flow.py |
 | Password utility | dùng chung | 04,09 | 01,05,18 | test_password.py |
 
 SPEC 32–36 xuyên suốt khi phù hợp. AC14 kiểm thử tích hợp TV4/TV6. Các test dự kiến TC-SCH-01–24 (không phải test đã chạy):

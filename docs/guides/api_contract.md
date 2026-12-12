@@ -20,8 +20,8 @@
 |---|---|
 | Mã tài liệu | D25 |
 | Owner | TV2 (Auth), TV4 (2FA), TV5 (Security), TV6 (integration), TV3 (consumer) |
-| Phiên bản | 0.1 – 30/11/2026 |
-| Trạng thái | **DRAFT – Auth contract TV2 confirmed; TV4/TV5 APIs pending owner sign-off** |
+| Phiên bản | 1.0 – Đồng bộ với routers & schemas trên nhánh `develop` |
+| Trạng thái | **Cập nhật theo mã nguồn thực tế (`auth`, `two_factor`, `security_lab`); rollout production vẫn chờ quyết định tách riêng** |
 
 ## 1. Mục đích
 
@@ -99,36 +99,31 @@ Session token 32 random bytes; DB lưu SHA-256 digest. No sliding/idle timeout t
 
 Không dùng các tên lỗi cũ trong PROJECT_STRUCTURE V3 như OTP_INVALID/CHALLENGE_INVALID/SESSION_REQUIRED nếu mâu thuẫn Auth contract mới.
 
-## 6. Two-Factor APIs – TV4 target, pending confirmation
+## 6. Two-Factor APIs – TV4 (đã triển khai & kiểm thử tích hợp)
 
-| ID | Method + path | Request target | Response target | Status |
+| ID | Method + path | Request | Response | Trạng thái mã nguồn |
 |---|---|---|---|---|
-| API-2FA-01 | POST `/api/2fa/setup` | Full session + Password re-auth | PENDING + QR data URL + algorithm/digits/period/expires_in | Draft TV4 |
-| API-2FA-02 | POST `/api/2fa/enable` | Password + OTP String | ENABLED; session/revoke behavior cần chốt | Draft TV4 |
-| API-2FA-03 | GET `/api/2fa/status` | Session | enabled/status; no Secret/QR | Draft TV4 |
-| API-2FA-04 | POST `/api/2fa/cancel-setup` | Session; không re-auth theo HANDOFF | Pending cancelled/disabled | Draft TV4 |
-| API-2FA-05 | POST `/api/2fa/disable` | Password + fresh OTP + TOTP Session | Disabled; revoke sessions/challenges | Draft; P0/extension cần xác nhận |
+| API-2FA-01 | POST `/api/2fa/setup` | Session hợp lệ + `{password}` | 200 `PENDING` + `qr_code` data URL + `algorithm=SHA1`, `digits=6`, `period=30`, `expires_in<=300` | Đã triển khai & test HTTP |
+| API-2FA-02 | POST `/api/2fa/enable` | Session hợp lệ + `{password, otp}` | 200 `{status:'ENABLED', enabled:true, reauthentication_required:true}` + Clear Cookie + thu hồi sessions | Đã triển khai; guard chỉ mở khi `APP_ENV=development` và `TOTP_ACTIVATION_APPROVED=true` |
+| API-2FA-03 | GET `/api/2fa/status` | Session hợp lệ | 200 `{status, enabled}` (không trả Secret/QR) | Đã triển khai & test HTTP |
+| API-2FA-04 | POST `/api/2fa/cancel-setup` | Session hợp lệ + `{}` | 200 `{status:'DISABLED', enabled:false, reauthentication_required:false}` | Đã triển khai & test HTTP |
+| API-2FA-05 | POST `/api/2fa/disable` | TOTP Session + `{password, otp}` | 200 `{status:'DISABLED', enabled:false, reauthentication_required:true}` + Clear Cookie + thu hồi sessions | Đã triển khai & test HTTP |
 
-Enrollment TTL 300s là baseline TV4 V3, chưa được xác nhận trong DEC-AUTH như Challenge TTL 120s. Fernet và `TOTP_ENCRYPTION_KEY` là proposal TV4; key management/rotation còn mở.
+Enrollment TTL 300s (`pending_expires_at`) do `two_factor/service.py` áp dụng khác Challenge TTL 120s của Login OTP; secret được mã hóa bằng Fernet với `TOTP_ENCRYPTION_KEY`.
 
-## 7. Security APIs – triển khai TV5 và chờ nghiệm thu
+## 7. Security APIs – TV5 (đã tích hợp và mở rộng thực nghiệm)
 
-**Tiến độ BE-03:** 5 GET Security/Lab đã tích hợp và qua full regression. Adapter/logger bảo toàn B10; OTP verification dùng Typed Result BE-02. Schema Group D không thay đổi. TV3 đã đồng ý schema phần D theo xác nhận lịch sử của người dùng; review liên owner và nghiệm thu giao diện vẫn còn chờ. Xem [D10 v0.9](../architecture/security_api.md#4-api-đọc).
+Các endpoint đọc Security/Lab (`security_lab/router.py`) đã tích hợp với Auth/DB và Frontend `SecurityLabPage`:
 
-Hồi quy lịch sử trước BE-03 đạt **460 PASS, 1 warning trong 282.68 giây**; evidence `evidence/security_lab/group_b_otp_integration.txt`. Đây là kiểm chứng tích hợp trong lab/DB test; không phải kết quả deployment hoặc số liệu đo phần E.
-
-Kết quả ngày 03/12 trước merge TV2: A/B/C/D cùng Auth/2FA đạt **408 PASS, 1 warning trong 349.74 giây**. DB cases chỉ dùng secureauth_test với schema QA riêng. Evidence `group_d_security_api.txt` giữ nguyên trạng thái tại thời điểm đó; test HTTP OTP-login thật được bổ sung trong cập nhật 04/12. Chưa có measured artifact phần E.
-
-**Thiết kế chốt 02/12/2026 và đã triển khai 03/12/2026:** History limit 20, max 100, cursor theo (created_at,id); statistics 7 ngày UTC; các GET chỉ dùng user từ session. Rate-limit/status để sau MVP. Response/lỗi giữ code/message/request_id; chưa có artifact trả 404 LAB_RESULT_NOT_FOUND. QA độc lập bên dưới chưa đồng nghĩa đã nghiệm thu tích hợp HTTP OTP-login hoặc TV2/TV3/TV4/TV6 đã review.
+> Ghi chú tương thích endpoint: tài liệu D25 bản đầu dùng `/api/lab/results/*`; mã nguồn triển khai thực tế tại `backend/app/modules/security_lab/router.py` dùng prefix thống nhất `/api/security/experiments/*` (tổng 5 endpoint: `/history`, `/statistics`, `/experiments/rate-limit`, `/experiments/clock-drift`, `/experiments/replay`).
 
 | ID | Method + path | Purpose | Status |
 |---|---|---|---|
-| API-SEC-01 | GET `/api/security/history` | History current user | QA lab PASS; TV3 đồng ý schema |
-| API-SEC-02 | GET `/api/security/statistics` | Statistics current user | QA lab PASS; TV3 đồng ý schema |
-| API-SEC-03 | GET `/api/security/rate-limit/status` | Optional limiter state | Optional; requires group approval |
-| API-LAB-01 | GET `/api/lab/results/rate-limit` | Read fixed result | QA fixture PASS; TV3 đồng ý; chờ kết quả E |
-| API-LAB-02 | GET `/api/lab/results/clock-drift` | Read fixed result | QA fixture PASS; TV3 đồng ý; chờ kết quả E |
-| API-LAB-03 | GET `/api/lab/results/replay` | Read fixed result | QA fixture PASS; TV3 đồng ý; chờ kết quả E |
+| API-SEC-01 | GET `/api/security/history` | History current user (`limit` default 20, max 100; cursor pagination) | Đã triển khai & test HTTP |
+| API-SEC-02 | GET `/api/security/statistics` | Statistics 7 ngày UTC current user | Đã triển khai & test HTTP |
+| API-LAB-01 | GET `/api/security/experiments/rate-limit` | Đọc artifact `data/experiments/rate_limit_results.json` | Đã triển khai & test HTTP |
+| API-LAB-02 | GET `/api/security/experiments/clock-drift` | Đọc artifact `data/experiments/clock_drift_results.json` | Đã triển khai & test HTTP |
+| API-LAB-03 | GET `/api/security/experiments/replay` | Đọc artifact `data/experiments/replay_results.json` | Đã triển khai & test HTTP |
 
 Không có API chạy lab từ Browser, không nhận URL mục tiêu tùy ý. Chưa có kết quả trả 404 `LAB_RESULT_NOT_FOUND`; UI hiển thị “Chưa có dữ liệu”. `source` là `simulation` hoặc `measured`; artifact cần run_id, full commit SHA, UTC time, component và config. Chỉ đọc JSON theo ba tên cố định trong data/experiments; chưa tạo artifact khi chưa có kết quả. Mọi GET yêu cầu full session hợp lệ; chỉ history nhận limit/cursor, query khác hoặc lặp trả 422. Response có Cache-Control:no-store và X-Request-ID do server tạo; file hỏng trả 503 SERVICE_UNAVAILABLE an toàn.
 

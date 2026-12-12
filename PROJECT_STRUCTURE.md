@@ -48,6 +48,7 @@ secureauth-totp/
 │   │   ├── core/
 │   │   │   ├── __init__.py
 │   │   │   ├── config.py                    # TV6
+│   │   │   ├── activation_readiness.py      # [+] TV4/TV6 activation readiness guard
 │   │   │   ├── security.py                  # TV2: password/token utilities
 │   │   │   └── dependencies.py              # TV2: request/session/auth guards
 │   │   ├── database/                        # TV6
@@ -114,7 +115,7 @@ secureauth-totp/
 │   │   ├── versions/
 │   │   │   └── 0001_schema_v3.py            # [+] baseline đang có
 │   │   ├── env.py
-│   │   ├── script.py.mako                   # cần bổ sung template thật
+│   │   ├── script.py.mako                   # template Alembic tiêu chuẩn đã khôi phục
 │   │   └── README                           # [P] chỉ tạo khi có hướng dẫn riêng hữu ích
 │   ├── sql/                                 # [+] TV6, SQL First
 │   │   ├── README.md
@@ -126,43 +127,44 @@ secureauth-totp/
 │   │   └── verify_baseline.py
 │   ├── tests/
 │   │   ├── __init__.py
-│   │   ├── conftest.py                      # TV6 [P] fixture chung
+│   │   ├── conftest.py                      # TV6 [P] fixture chung (không cần khi mỗi file test tự cô lập)
 │   │   ├── test_hotp.py                     # TV1
 │   │   ├── test_totp.py                     # TV1
 │   │   ├── test_totp_verify.py              # TV1
+│   │   ├── test_activation_readiness.py     # [+] TV4/TV6: activation readiness unit tests
 │   │   ├── test_password.py                 # TV2
 │   │   ├── test_auth_schemas.py             # [+] TV2
-│   │   ├── test_auth_register.py           # TV2 [R] placeholder cũ
-│   │   ├── test_auth_login.py              # TV2 [R] placeholder cũ
-│   │   ├── test_auth_session.py            # TV2 [R] placeholder cũ
-│   │   ├── test_auth_challenge.py          # TV2 [P] V3, chưa tạo nếu test mới đã bao phủ
 │   │   ├── test_secret_manager.py           # TV4
 │   │   ├── test_secret_encryption.py        # TV4
 │   │   ├── test_otpauth_uri.py              # TV4
 │   │   ├── test_qr_generator.py             # TV4
 │   │   ├── test_two_factor_setup.py         # TV4
 │   │   ├── test_two_factor_verify.py        # TV4
-│   │   ├── test_otp_replay.py                # TV4
-│   │   ├── security_lab/                    # [+] TV5: giữ nhóm test hiện có
+│   │   ├── test_otp_replay.py               # TV4
+│   │   ├── security_lab/                    # [+] TV5: test phòng thủ & lab hiện có
+│   │   │   ├── __init__.py
+│   │   │   ├── conftest.py
+│   │   │   ├── lab_support.py
+│   │   │   ├── test_activation_lifecycle.py
 │   │   │   ├── test_rate_limiter.py
-│   │   │   ├── test_clock_drift.py
-│   │   │   ├── test_replay_security.py
 │   │   │   ├── test_security_logging.py
-│   │   │   └── test_auth_security.py
+│   │   │   ├── test_security_read_api.py
+│   │   │   ├── test_auth_security.py
+│   │   │   ├── test_otp_login_integration.py
+│   │   │   ├── test_lab_environment.py
+│   │   │   ├── test_group_e_experiments.py  # clock drift, rate limit component & replay simulation
+│   │   │   └── test_group_e_v2.py           # metrics, export roundtrip & PostgreSQL replay concurrency
 │   │   └── integration/                     # TV6 điều phối; owner theo file
 │   │       ├── __init__.py
-│   │       ├── conftest.py                   # TV6
-│   │       ├── test_database.py              # TV6
-│   │       ├── test_concurrency.py           # TV6
-│   │       ├── test_migration.py             # TV6
-│   │       ├── test_auth_repository.py       # [+] TV2, local Sprint 01
-│   │       ├── test_auth_token_services.py   # [+] TV2, local Sprint 02
-│   │       ├── test_auth_service.py          # [+] TV2, local Sprint 03
-│   │       ├── test_auth_http.py             # [+] TV2, Sprint 04, chưa xác nhận local
+│   │       ├── test_activation_startup.py   # [+] TV6/TV4: activation fail-closed startup tests
+│   │       ├── test_database.py              # TV6 (schema, constraints, triggers, session rollback)
+│   │       ├── test_concurrency.py           # TV6 (DB & workflow concurrency)
+│   │       ├── test_auth_repository.py       # [+] TV2
+│   │       ├── test_auth_token_services.py   # [+] TV2
+│   │       ├── test_auth_service.py          # [+] TV2
+│   │       ├── test_auth_http.py             # [+] TV2
 │   │       ├── test_auth_flow.py             # TV6 + TV2/TV4/TV5
-│   │       ├── test_two_factor_flow.py       # TV6 + TV4
-│   │       ├── test_security_flow.py         # TV6 + TV5
-│   │       └── test_full_workflow.py         # TV6 + cả nhóm
+│   │       └── test_two_factor_flow.py       # TV6 + TV4
 │   ├── .venv/                               # [L]
 │   ├── .env                                 # [L]
 │   ├── .env.example                         # TV6
@@ -175,65 +177,33 @@ secureauth-totp/
 │   │   └── favicon.svg                      # [P]
 │   ├── src/
 │   │   ├── assets/
-│   │   │   ├── images/
-│   │   │   ├── icons/
-│   │   │   └── logo.svg
-│   │   ├── components/
-│   │   │   ├── common/
-│   │   │   │   ├── LoadingSpinner.tsx
-│   │   │   │   ├── ErrorMessage.tsx
-│   │   │   │   ├── EmptyState.tsx
-│   │   │   │   └── ConfirmDialog.tsx
-│   │   │   ├── auth/
-│   │   │   │   ├── LoginForm.tsx
-│   │   │   │   ├── RegisterForm.tsx
-│   │   │   │   ├── PasswordInput.tsx
-│   │   │   │   └── OTPInput.tsx
-│   │   │   ├── security/
-│   │   │   │   ├── QRCodeDisplay.tsx
-│   │   │   │   ├── TwoFactorStatus.tsx
-│   │   │   │   └── SecurityEventTable.tsx
 │   │   │   └── charts/
 │   │   │       ├── LoginActivityChart.tsx
 │   │   │       ├── RateLimitChart.tsx
-│   │   │       └── ClockDriftChart.tsx
+│   │   │       ├── ClockDriftChart.tsx
+│   │   │       └── ReplayProtectionChart.tsx
 │   │   ├── layouts/
 │   │   │   ├── AuthLayout.tsx
 │   │   │   └── DashboardLayout.tsx
 │   │   ├── pages/
-│   │   │   ├── Login/
-│   │   │   │   ├── LoginPage.tsx
-│   │   │   │   └── LoginPage.module.css
-│   │   │   ├── Register/
-│   │   │   │   ├── RegisterPage.tsx
-│   │   │   │   └── RegisterPage.module.css
-│   │   │   ├── VerifyOTP/
-│   │   │   │   ├── VerifyOTPPage.tsx
-│   │   │   │   └── VerifyOTPPage.module.css
-│   │   │   ├── TwoFactorSetup/
-│   │   │   │   ├── TwoFactorSetupPage.tsx
-│   │   │   │   └── TwoFactorSetupPage.module.css
-│   │   │   ├── SecuritySettings/
-│   │   │   │   ├── SecuritySettingsPage.tsx
-│   │   │   │   └── SecuritySettingsPage.module.css
-│   │   │   ├── Dashboard/
-│   │   │   │   ├── DashboardPage.tsx
-│   │   │   │   └── DashboardPage.module.css
-│   │   │   ├── LoginHistory/
-│   │   │   │   ├── LoginHistoryPage.tsx
-│   │   │   │   └── LoginHistoryPage.module.css
-│   │   │   ├── SecurityLab/
-│   │   │   │   ├── SecurityLabPage.tsx
-│   │   │   │   └── SecurityLabPage.module.css
-│   │   │   └── NotFound/
-│   │   │       └── NotFoundPage.tsx
+│   │   │   ├── Login/LoginPage.tsx
+│   │   │   ├── Register/RegisterPage.tsx
+│   │   │   ├── VerifyOTP/VerifyOTPPage.tsx
+│   │   │   ├── TwoFactorSetup/TwoFactorSetupPage.tsx
+│   │   │   ├── SecuritySettings/SecuritySettingsPage.tsx
+│   │   │   ├── Dashboard/DashboardPage.tsx
+│   │   │   ├── LoginHistory/LoginHistoryPage.tsx
+│   │   │   ├── SecurityLab/SecurityLabPage.tsx
+│   │   │   └── NotFound/NotFoundPage.tsx
 │   │   ├── services/
 │   │   │   ├── apiClient.ts
+│   │   │   ├── apiErrors.ts
 │   │   │   ├── authApi.ts
 │   │   │   ├── totpApi.ts
 │   │   │   └── securityApi.ts
 │   │   ├── contexts/
-│   │   │   └── AuthContext.tsx
+│   │   │   ├── AuthContext.tsx
+│   │   │   └── authContextValue.ts
 │   │   ├── hooks/
 │   │   │   ├── useAuth.ts
 │   │   │   └── useCountdown.ts
@@ -243,30 +213,34 @@ secureauth-totp/
 │   │   │   ├── auth.types.ts
 │   │   │   ├── totp.types.ts
 │   │   │   └── security.types.ts
-│   │   ├── mocks/                           # chỉ dev/test cô lập
-│   │   │   ├── auth.mock.ts
-│   │   │   ├── totp.mock.ts
-│   │   │   └── security.mock.ts
 │   │   ├── tests/
+│   │   │   ├── setup.ts
+│   │   │   ├── App.test.tsx
+│   │   │   ├── AuthContext.test.tsx
 │   │   │   ├── LoginPage.test.tsx
+│   │   │   ├── LoginHistoryPage.test.tsx
 │   │   │   ├── RegisterPage.test.tsx
+│   │   │   ├── SecurityLabPage.test.tsx
+│   │   │   ├── SecuritySettingsPage.test.tsx
 │   │   │   ├── VerifyOTPPage.test.tsx
 │   │   │   ├── TwoFactorSetupPage.test.tsx
-│   │   │   └── ProtectedRoute.test.tsx
+│   │   │   ├── ProtectedRoute.test.tsx
+│   │   │   └── useCountdown.test.tsx
 │   │   ├── App.tsx
+│   │   ├── App.css
 │   │   ├── main.tsx
-│   │   └── index.css
+│   │   ├── index.css
+│   │   └── vite-env.d.ts
 │   ├── node_modules/                        # [L]
 │   ├── dist/                                # [L]
 │   ├── .env                                 # [L], không chứa secret
-│   ├── .env.example
 │   ├── .gitignore
 │   ├── index.html
 │   ├── package.json
 │   ├── package-lock.json
-│   ├── vite.config.ts                       # giữ cấu hình Vite thực tế nếu tên khác
-│   ├── eslint.config.js
-│   └── tsconfig.json                        # giữ các tsconfig thực tế của Vite nếu có
+│   ├── vite.config.ts
+│   ├── .oxlintrc.json                       # cấu hình lint hiện dùng
+│   └── tsconfig.json
 ├── docs/                                    # 28 tài liệu đích, không tính .gitkeep
 │   ├── theory/
 │   │   ├── totp_core.md                     # TV1
@@ -288,25 +262,39 @@ secureauth-totp/
 │   ├── experiments/                         # TV5
 │   │   └── security_lab_report.md
 │   ├── diagrams/                            # cả nhóm, owner mục 9
-│   │   ├── use_case.png
-│   │   ├── system_architecture.png
-│   │   ├── authentication_flow.png
-│   │   ├── two_factor_setup_flow.png
-│   │   ├── totp_algorithm_flow.png
-│   │   ├── rate_limiting_flow.png
+│   │   ├── use_case.png                     # + .mmd
+│   │   ├── system_architecture.png          # + .mmd
+│   │   ├── authentication_flow.png          # + .mmd
+│   │   ├── two_factor_setup_flow.png        # + .mmd
+│   │   ├── totp_algorithm_flow.png          # + .mmd
+│   │   ├── rate_limiting_flow.png           # + .mmd
+│   │   ├── replay_protection_flow.png       # + .svg, .mmd
+│   │   ├── threat_model_boundaries.png      # + .svg, .mmd
 │   │   └── git_workflow.png
+│   ├── threat_model/
+│   │   └── threat_model.md
+│   ├── report/
+│   │   └── research_evidence.md
 │   └── guides/
 │       ├── installation.md
 │       ├── git_workflow.md
 │       ├── technical_decisions.md
 │       ├── api_contract.md
 │       ├── testing_guide.md
-│       └── demo_guide.md
+│       ├── demo_guide.md
+│       └── submission_guide.md
+├── scripts/
+│   ├── start_local.py                       # kiểm tra prerequisites & khởi động local 1 lệnh
+│   ├── export_research_evidence.py          # xuất CSV/JSON/SVG/PNG thực nghiệm đã lọc
+│   └── prepare_submission.py                # đóng gói nộp bài ĐT16 sạch không chứa .env/cache
 ├── data/
 │   ├── test_vectors/                        # TV1; chỉ vector RFC công khai
 │   │   ├── rfc4226_vectors.json
 │   │   └── rfc6238_vectors.json
 │   └── experiments/                         # TV5; đích V3 được giữ
+│       ├── rate_limit_results.json
+│       ├── clock_drift_results.json
+│       ├── replay_results.json
 │       ├── rate_limit_results.csv
 │       ├── clock_drift_results.csv
 │       ├── replay_results.csv
@@ -349,11 +337,10 @@ secureauth-totp/
 
 ### 2.1. Đường dẫn chuyển tiếp, không phải module mới
 
-- `data/demo/.gitkeep`, `docs/report/.gitkeep`, `docs/threat_model/.gitkeep` đang xuất hiện trong danh sách local. Giữ nguyên trong giai đoạn chuyển tiếp; trưởng nhóm quyết định lưu hay bỏ khi có PR riêng, không xóa tự động.
-- TV5 đang có bốn file placeholder dưới `data/demo/experiments/`. Đích thống nhất là `data/experiments/`; TV5 kiểm tra nội dung, import/path, không ghi đè dữ liệu đích trước khi `git mv` từng file. Không duy trì hai nguồn kết quả chính thức.
-- Các file `.gitkeep` ở package và thư mục chưa có nội dung không phải code. Không tạo thêm để đủ số lượng; không xóa hàng loạt.
-- Các file test V3 cũ thuộc TV2 vẫn giữ nếu tồn tại. Chỉ bỏ placeholder rỗng trong PR riêng sau kiểm tra bao phủ; không đổi tên test mới chỉ để khớp V3. README kèm ZIP Sprint là hướng dẫn giao hàng, không bắt buộc đưa vào repo.
-- Các file scaffold Vite/TypeScript ngoài cây minh họa phải được TV3 kiểm kê theo `git ls-files frontend` và build thực tế trước khi ghi bổ sung. Không xóa cấu hình đang hoạt động.
+- `data/demo/.gitkeep`, `docs/report/.gitkeep`, `docs/threat_model/.gitkeep` được giữ trong giai đoạn chuyển tiếp; có thể dọn ở PR cuối khi toàn bộ tài liệu đã duyệt.
+- Các placeholder 0 byte ở giai đoạn dựng khung đã được dọn dẹp và thay bằng artifact/test thực tế:
+  - 9 file test placeholder 0 byte trước đây (`test_auth_register.py`, `test_auth_login.py`, `test_auth_session.py`, `test_clock_drift.py`, `test_replay_security.py`, `integration/conftest.py`, `test_migration.py`, `test_security_flow.py`, `test_full_workflow.py`) không chứa mã nguồn test; test nghiệp vụ thực tế đã được đặt tại `test_auth_schemas.py`, `integration/test_auth_*.py`, `integration/test_auth_flow.py`, `integration/test_database.py`, `integration/test_concurrency.py`, `security_lab/test_group_e_*.py`, `security_lab/test_otp_login_integration.py` và `security_lab/test_auth_security.py`.
+  - Frontend sử dụng stylesheet hợp nhất (`src/App.css`, `src/index.css`) và `.oxlintrc.json` thay cho các file `.module.css`, `eslint.config.js`, `src/mocks/*`, `frontend/.env.example` và SVG/PNG scaffold rỗng đã xóa; dữ liệu thí nghiệm hợp nhất về `data/experiments/*.json` (bỏ thư mục `data/demo/experiments/` rỗng).
 
 ## 3. Kiến trúc và luồng liên kết
 
@@ -415,7 +402,7 @@ Interface cụ thể của TV4/TV5 phải được đối chiếu với code Spr
 | `app/core/config.py`, `.env.example`, `requirements*.txt` | TV6 | TV1/2/4/5 gửi yêu cầu; không xóa dependency của nhau |
 | `app/core/dependencies.py` | TV2 | TV4/TV5 |
 | `app/database/`, `sql/`, `alembic/`, `scripts/verify_baseline.py` | TV6 | TV2/4/5 review contract/schema |
-| `tests/integration/conftest.py`, fixture chung | TV6 | TV2/4/5, không phá fixture đang chạy |
+| Fixture integration dùng chung | TV6 | Fixture cô lập được khai báo trực tiếp trong từng file test tích hợp (chống trỏ nhầm DB dev) |
 | `frontend/package*.json`, Vite/TS config | TV3 | TV6 khi QA |
 | `PROJECT_STRUCTURE.md`, `README.md`, `.gitignore`, `.github/` | Trưởng nhóm + TV6 | cả nhóm review |
 

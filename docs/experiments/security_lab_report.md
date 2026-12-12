@@ -195,21 +195,19 @@ Mục tiêu:
 
 Đây là threat model định tính, không phải kết luận lỗ hổng đã tái hiện.
 
-## 4. Environment record – điền sau khi chạy
+## 4. Environment & Provenance Record (Measured Pre-Commit Run)
+
+> Lưu ý provenance: Các số liệu dưới đây được đo trực tiếp trên working tree nhánh `develop` (trước commit, `dirty=true`) tại commit gốc `71250b4aeab706b11e0c6206a0e21fb2715808c6`. Sau khi chủ dự án duyệt và commit mã nguồn, cần chạy lại `backend/scripts/run_security_experiments.py` và `scripts/export_research_evidence.py` trên source sạch để sinh bộ artifact cuối với `dirty=false`.
 
 | Field | Actual value |
 |---|---|
-| Run ID | `[điền]` |
-| Scenario | `[rate-limit / clock-drift / replay]` |
-| Commit SHA | `[điền]` |
-| Branch/tag | `[điền]` |
-| Run date/time UTC | `[điền]` |
-| OS | `[điền]` |
-| Python/package versions | `[điền]` |
-| PostgreSQL version / DB target | `[điền; xác nhận test DB]` |
-| TOTP profile | `[algorithm/digits/period/T0/window]` |
-| Iterations | `[điền]` |
-| Test fixture identity | `[synthetic identifier only]` |
+| Commit base / Working tree | `71250b4aeab706b11e0c6206a0e21fb2715808c6` (`backend_dirty=true`, `backend_patch_sha256=ad41847bdd8a9d6b9dbdc5ef05f8058ae7d09bf5e2d28dd35ad57ee6903157c3`) |
+| Measured at UTC | `2026-12-12T05:32:16Z` (`export_research_evidence.py`) / `2026-12-12T05:32:12Z` (`run_security_experiments.py`, `run_id=4f613e65064a4b479fa783ee48bc28ff`) |
+| OS / Runtime | Windows 10 \| Python `3.11.9` |
+| Database Target | `PostgreSQL 18.6` (`secureauth_test`, role `secureauth_app`, schema cô lập `qa_tv5_*`) |
+| Website TOTP Profile | `SHA1` \| `6 digits` \| `period=30s` \| `T0=0` \| `window=1` (runtime) |
+| Artifact CSV/JSON chính | `data/experiments/experiment_summary.json`, `rate_limit_results.csv`, `clock_drift_results.csv`, `replay_results.csv`, `*.json` |
+| Báo cáo chứng cứ 20 trang | [research_evidence.md](../report/research_evidence.md) |
 
 ## 5. Experiment A – OTP Guessing và Rate Limiting
 
@@ -235,34 +233,39 @@ Cùng một tập synthetic requests trong harness, Rate Limiting server-side l�
 | IP policy | Canonical ASGI peer; local --no-proxy-headers | Không tin forwarding header client |
 | Reset policy | Success reset account trong scope đã verify | Không reset shared IP/scope khác/challenge mới |
 
-### 5.4 Results table – intentionally blank
+### 5.4 Kết quả đo theo từng cấp độ (`EXP-01`)
 
-| Run ID | Mode | Total | Checked | Blocked | Accepted | Mean latency ms | p95 ms | Recovery s | Commit |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---|
-| | Baseline harness | | | | | | | | |
-| | Defended harness | | | | | | | | |
+| Cấp độ thực nghiệm | Nguồn | Tổng thử | Qua Verifier | Bị chặn | Tỷ lệ chặn | Độ trễ p95 (ms) | Ghi chú đo thực tế |
+|---|---|---:|---:|---:|---:|---:|---|
+| Simulation (không phòng thủ) | `simulation` | 20 | 20 | 0 | 0.0% | — | Đối chứng cô lập không có `RateLimiter` |
+| Component (`RateLimiter` cô lập) | `measured_component` | 20 | 5 | 15 | 75.0% | 0.0272 / 0.0309 | Microbenchmark component bộ nhớ (`export_research_evidence.py` / `run_security_experiments.py`) |
+| HTTP + PostgreSQL (`TestClient`) | `measured_http_db` | 20 | 5 (`401`) | 15 (`429`) | 75.0% | 352.868 (mean 263.083) | `Retry-After=60s`; sau cooldown `+61s` xác minh OTP hợp lệ đạt `HTTP 200`; scope `PASSWORD` & IP threshold `30` độc lập |
 
-Không điền số giả. Block rate = `blocked / total`, phải ghi denominator.
+- Phân biệt nguồn: độ trễ `~0.03 ms` là component microbenchmark trong RAM; độ trễ `263.083 ms` mean / `352.868 ms` p95 phản ánh luồng đầy đủ `FastAPI` + PostgreSQL row locks (`RateLimitState` -> `User` -> `TotpCredential` -> `AuthChallenge`) + Fernet decryption.
+- Biểu đồ: `evidence/security_lab/charts/rate_limit_comparison.svg` & `.png`.
 
 ## 6. Experiment B – Clock Drift
 
 ### 6.1 Theory
 `T = floor((UnixTime - T0) / X)`, website `X=30s`, `T0=0`. Window lớn hơn có thể chấp nhận drift nhiều hơn nhưng làm tăng số time-step được xét. Không chỉnh đồng hồ Windows; truyền timestamp giả lập vào Core.
 
-### 6.2 Matrix từ TV5 V3
-- Server time base: `300 + position_in_step`.
-- Position: 0, 10, 29 giây.
-- Client drift: −60, −30, −15, 0, +15, +30, +60 giây.
-- Window: 0, 1, 2.
-- Tổng tổ hợp dự kiến: 3 × 7 × 3 = 63.
+### 6.2 Thiết kế ma trận nâng cấp (`EXP-02`, 195 tổ hợp)
+- Mốc thời gian gốc chia hết chu kỳ 30s: `BASE_PERIOD_START = 1800000000`.
+- 5 vị trí trong chu kỳ 30s: `0s` (đầu chu kỳ), `1s` (sát sau ranh giới), `15s` (giữa chu kỳ), `28s` (sát trước ranh giới), `29s` (cuối chu kỳ).
+- 13 độ lệch (offset = Client − Server): `-90, -75, -60, -45, -30, -15, 0, +15, +30, +45, +60, +75, +90` giây.
+- 3 validation windows được so sánh trong lab: `W0`, `W1` (profile runtime website), `W2`.
+- Tổng tổ hợp đo: `5 × 13 × 3 = 195` trường hợp (`data/experiments/clock_drift_results.csv`, chi tiết đầy đủ `server_timestamp`, `client_timestamp`, `period_position_s`, `offset_s`, `server_step`, `client_step`, `window`, `matched_step`, `accepted`).
 
-Đây là số case dự kiến, không phải số case đã chạy. Mỗi case ghi `server_timestamp`, `client_timestamp`, `offset`, `server_step`, `client_step`, `window`, `matched_step`, `accepted`. OTP có thể trùng ngẫu nhiên giữa steps; nếu xảy ra phải ghi rõ, không suy luận sai.
+### 6.3 Kết quả tổng hợp theo cửa sổ (`EXP-02`)
 
-### 6.3 Results table – intentionally blank
+| Window | Tổng thử | Accepted | Rejected | Tỷ lệ chấp nhận trên lưới thử | Độ lệch chấp nhận (trên 5 vị trí) |
+|---|---:|---:|---:|---:|---|
+| `W0` (±0 step) | 65 | 10 | 55 | 15.38% | `0s` (5/5), `-15s` (3/5 tại pos 15/28/29s), `+15s` (2/5 tại pos 0/1s) |
+| `W1` (±1 step — Runtime) | 65 | 30 | 35 | 46.15% | `-30..+30s` (5/5), `-45s` (3/5), `+45s` (2/5) |
+| `W2` (±2 steps) | 65 | 50 | 15 | 76.92% | `-60..+60s` (5/5), `-75s` (3/5), `+75s` (2/5); `±90s` từ chối hoàn toàn (0/5) |
 
-| Server position s | Drift s | Window | Server step | Client step | Matched step | Accepted | Run ID |
-|---:|---:|---:|---:|---:|---:|---|---|
-| | | | | | | | |
+- **Trade-off & Cảnh báo khoa học:** Tăng cửa sổ từ `W0 -> W1 -> W2` mở rộng dung sai lệch đồng hồ (tăng số offset biên được chấp nhận), nhưng đồng thời mở rộng tập mã OTP hợp lệ đồng thời từ `1` lên `3` (`W1`) và `5` (`W2`) time-step, làm tăng cơ hội cho tấn công online/relay nếu không có rate limit. **Không suy diễn tỷ lệ `15.38% / 46.15% / 76.92%` trên lưới `-90s..+90s` thành tỷ lệ chấp nhận chung của người dùng thực tế**, vì phân bố clock skew thực tế tập trung quanh `0s` khi bật NTP.
+- Biểu đồ: `evidence/security_lab/charts/clock_drift_heatmap.svg/.png` và `clock_drift_window_comparison.svg/.png`.
 
 ### 6.4 Analysis prompts
 - Window 0/1/2 chấp nhận drift nào ở từng position?
@@ -281,14 +284,20 @@ Không điền số giả. Block rate = `blocked / total`, phải ghi denominato
 5. Gửi hai request đồng thời bằng hai PostgreSQL connections/DB Sessions độc lập.
 6. Ghi accepted/rejected, Session count, `last_used_time_step`, transaction outcome; không log OTP/Secret.
 
-### 7.2 Results table – intentionally blank
+### 7.2 Kết quả phân tách 3 cấp độ (`EXP-03`)
 
-| Case ID | Mode | Attempts | Accepted | Rejected | Session count | DB state consistent? | Run ID |
-|---|---|---:|---:|---:|---:|---|---|
-| REPLAY-SEQ | Sequential | | | | | | |
-| REPLAY-CONC | Concurrent | | | | | | |
+| Cấp độ | Kịch bản kiểm chứng | Tổng thử | Accepted | Rejected | DB / State nhất quán? | Chi tiết quan sát |
+|---|---|---:|---:|---:|---|---|
+| 1. In-memory simulation | Tuần tự (`sequential`) | 10 | 1 | 9 | N/A (RAM lock) | `replay_experiment.run()` |
+| 1. In-memory simulation | Đồng thời (`concurrent`) | 10 | 1 | 9 | N/A (RAM lock) | `replay_experiment.run()` |
+| 2. PostgreSQL Repo (`Barrier(4)`) | 4 threads cùng step 100 | 4 | 1 | 3 | Có (`step=100`) | `CredentialRepository.lock_for_user` + `consume_login_step` |
+| 3. HTTP Integration | Tái sử dụng OTP Enrollment tại Login (cùng step) | 1 | 0 | 1 | Có | Trả `HTTP 401 INVALID_OTP`, log `OTP_REPLAY_REJECTED` |
+| 3. HTTP Integration | Gửi lại Challenge đã tiêu thụ (anonymous replay) | 1 | 0 | 1 | Có | Trả `HTTP 401 INVALID_CHALLENGE` |
+| 3. HTTP Integration | Gửi lại OTP step đã tiêu thụ ở challenge mới | 1 | 0 | 1 | Có | Trả `HTTP 401 INVALID_OTP` |
+| 3. HTTP Integration | 2 request đồng thời trên cùng Challenge (`Barrier(2)`) | 2 | 1 | 1 | Có (`1` session) | HTTP statuses `[200, 401]`, duy nhất 1 `AuthSession` |
+| 3. HTTP Integration | Sự cố ghi `security_logs` (`audit_outage_rollback`) | 1 | 0 | 1 | Có (`0` session, step giữ nguyên) | Trả `HTTP 503 SERVICE_UNAVAILABLE`, challenge chưa consume |
 
-Expected design property: cùng Credential/step tối đa một lần consume thành công. Actual phải xác minh bằng PostgreSQL test.
+Biểu đồ: `evidence/security_lab/charts/replay_protection_levels.svg` & `.png`. Artifact chi tiết: `evidence/security_lab/replay/exp03_replay_evidence.json`.
 
 ## 8. Metrics and definitions
 
@@ -304,9 +313,9 @@ Expected design property: cùng Credential/step tối đa một lần consume th
 | recovery_time | Thời gian tới khi thử lại được | s |
 | drift_acceptance | Accepted cases / valid cases | Trong ma trận xác định |
 
-## 9. Results summary – chỉ điền sau measured runs
+## 9. Results summary & Provenance
 
-**Không có kết quả thực nghiệm nào được điền trong phiên tạo package này.** Sau khi chạy, ghi Run IDs, commit SHA, bảng raw đã lọc, summary, biểu đồ, ngoại lệ, lỗi môi trường, khác biệt simulation/measured và hạn chế tái lập.
+Các kết quả định lượng đã được đo thực tế trên `develop` trước commit (`dirty=true`, commit gốc `71250b4aeab706b11e0c6206a0e21fb2715808c6`), xuất đồng bộ sang `data/experiments/*.csv`, `data/experiments/*.json`, `evidence/security_lab/*` và tổng hợp đầy đủ kèm danh mục >= 20 test case truy vết trong [docs/report/research_evidence.md](../report/research_evidence.md). Sau khi chủ dự án duyệt commit, chạy lại `backend/scripts/run_security_experiments.py` và `scripts/export_research_evidence.py` trên HEAD sạch để ghi nhận artifact cuối `dirty=false`.
 
 ## 10. Threat-to-mitigation discussion
 

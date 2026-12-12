@@ -1,0 +1,13 @@
+flowchart TD
+    Start(["Input: secret bytes, timestamp UTC, T0=0, X=30s, digits=6, algorithm, window"]) --> Validate["Kiểm tra profile<br/>algorithm.lower() in {sha1, sha256, sha512}<br/>digits in {6, 8}; window in {0, 1, 2}"]
+    Validate --> CalcStep["Tính Time-Step (T)<br/>step = (floor(now) - T0) // period<br/>Kiểm tra 0 <= step <= MAX_COUNTER (2^64-1)"]
+    CalcStep --> Loop["Duyệt mọi candidate step trong<br/>[max(0, step - window), min(MAX_COUNTER, step + window)]"]
+    Loop --> Counter["Chuyển counter sang 8-byte Big-Endian"]
+    Counter --> HMAC["Tính HMAC(secret, counter_bytes, algorithm)"]
+    HMAC --> Trunc["Dynamic Truncation (RFC 4226 §5.3)<br/>offset = digest[-1] & 0x0F<br/>bin_code = 31-bit integer (mask 0x7F)"]
+    Trunc --> Mod["otp_expected = f'{bin_code % 10**digits:0{digits}d}'"]
+    Mod --> Compare["So sánh hằng thời gian hmac.compare_digest(otp, expected)<br/>(không dừng sớm để tránh bỏ sót trùng step)"]
+    Compare --> Branch{"Số step khớp<br/>len(matches)"}
+    Branch -->|"0"| NoMatch(["TOTPMatchStatus.NO_MATCH<br/>matched_step = None"])
+    Branch -->|"1"| Matched(["TOTPMatchStatus.MATCHED<br/>matched_step = matches[0] (step 0 hợp lệ)"])
+    Branch -->|"> 1"| Ambiguous(["TOTPMatchStatus.AMBIGUOUS<br/>matched_step = None (Fail-closed DEC-AUTH-73)"])

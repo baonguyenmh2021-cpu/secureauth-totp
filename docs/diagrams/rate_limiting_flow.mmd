@@ -1,0 +1,10 @@
+flowchart TD
+    Req(["Yêu cầu tới endpoint (PASSWORD / OTP / ENROLLMENT)"]) --> Derive["Sinh bộ khóa theo scope<br/>- user:&lt;id&gt; (ngưỡng 5 lần / 60s)<br/>- identifier:&lt;HMAC-SHA256&gt; (ngưỡng 5 lần / 60s)<br/>- ip:&lt;canonical_ip&gt; (ngưỡng 30 lần / 60s)"]
+    Derive --> Sort["Sắp xếp khóa chuẩn (scope, scope_key)<br/>Chống deadlock khi đồng thời"]
+    Sort --> Lock["SELECT ... FOR UPDATE trên rate_limit_states<br/>Dùng server database_now() sau khi có lock"]
+    Lock --> CheckBlock{"Có khóa nào có<br/>blocked_until > now?"}
+    CheckBlock -->|Có| Blocked["Từ chối NGAY TRƯỚC Argon2id / TOTP verifier<br/>Ghi LoginAttempt(BLOCKED) + SecurityLog(*_BLOCKED)<br/>Commit counter/log -> HTTP 429 + Retry-After"]
+    CheckBlock -->|Không| Verify["Thực hiện xác minh mật khẩu hoặc OTP"]
+    Verify --> Outcome{"Kết quả xác minh"}
+    Outcome -->|Thất bại dự kiến| Inc["Reset window nếu quá 60s; tăng failed_count<br/>Nếu đạt ngưỡng (5 tài khoản/identifier hoặc 30 IP) -> set blocked_until = now + 60s<br/>Commit counter + audit -> HTTP 401"]
+    Outcome -->|Thành công| Reset["Reset failed_count/blocked_until của user/identifier<br/>(Giữ nguyên counter IP độc lập chống tấn công nhiều tài khoản)<br/>Commit cùng session/challenge -> HTTP 200"]

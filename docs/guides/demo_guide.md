@@ -6,7 +6,7 @@
 | Owner | Cả nhóm; TV6 điều phối tích hợp |
 | Reviewer | TV1–TV5 |
 | Phiên bản | 0.1 – 30/11/2026 |
-| Trạng thái | **DRAFT – kịch bản dự kiến; chưa rehearsal, không có kết quả demo thực tế** |
+| Trạng thái | **Cập nhật phục vụ rehearsal QA trên localhost; thao tác quét QR trên điện thoại thực tế là thủ công** |
 
 ## 1. Mục tiêu demo
 
@@ -93,11 +93,10 @@ Nếu OTP mismatch: kiểm tra đồng hồ, SHA1/6/30, Base32 decode, account p
 
 ## 7. Demo Security Lab
 
-Chỉ demo kịch bản đã chạy và có evidence. Kịch bản dự kiến:
-1. OTP guessing trong harness cô lập, cùng synthetic requests trước/sau limiter.
-2. Rate Limit: failed attempts, blocked count, Retry-After và recovery.
-3. Clock Drift: offsets 0, ±15, ±30, ±60 giây; positions 0, 10, 29; windows 0/1/2 (63 tổ hợp theo TV5 V3).
-4. Replay: một OTP/step tuần tự và đồng thời; tối đa một consume thành công.
+Chỉ demo kịch bản đã chạy và có evidence. Kịch bản đã triển khai trong `backend/tests/security_lab/` và `scripts/export_research_evidence.py`:
+1. OTP guessing simulation (`20` lần thử: `20` kiểm tra/`0` chặn trước phòng thủ vs `5` kiểm tra/`15` chặn sau `RateLimiter`) đối chiếu với HTTP/PostgreSQL integration (`401` -> `429 Retry-After` -> cooldown recovery `200`, ngưỡng IP `30`, và 3 scope độc lập `PASSWORD`/`OTP`/`ENROLLMENT`).
+2. Clock Drift (`SHA1`, `6` digits, `period=30s`, `T0=0`): 5 vị trí trong chu kỳ (`0, 1, 15, 28, 29s`) × 13 offsets (`-90..+90s` bước `15s`) × 3 windows (`0, 1, 2`) = **195 tổ hợp**; minh họa trực tiếp hiệu ứng lệch tại ranh giới `30s` và trade-off usability/security.
+3. Replay Protection tách rõ 3 cấp độ: (1) simulation trong bộ nhớ, (2) PostgreSQL repository concurrency (`Barrier(4)`), (3) HTTP authentication integration (bao gồm chặn dùng lại OTP enrollment tại bước đăng nhập và rollback khi lỗi transaction/audit).
 
 Không lấy ví dụ 100 requests/5 checked/95 blocked từ tài liệu TV5 làm số liệu thật. Nếu chưa có measured run, hiển thị “Chưa có dữ liệu” hoặc ghi rõ simulation.
 

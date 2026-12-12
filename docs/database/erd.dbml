@@ -1,11 +1,10 @@
-// SecureAuth-TOTP – target model after DB-REV-01..04
-// D13 | Version 0.1 | DRAFT – not an executable migration
-// Source: secureauth_schema_v2.sql + TV6 DB review + TV2 DEC-AUTH-51/52 and DB-REV-01..04.
-// Do NOT run against an existing database. TV6 must validate and implement migrations.
+// SecureAuth-TOTP – Canonical V3 Entity Relationship Model (DB-REV-01..04)
+// D13 | Synchronized with backend/sql/schema/secureauth_schema_v3_app.sql & 0001_schema_v3.py
+// Use backend/sql/schema/secureauth_schema_v3_app.sql or Alembic 0001_schema_v3 for DDL execution.
 
 Project secureauth_totp {
   database_type: 'PostgreSQL'
-  Note: 'Seven logical tables. Target after DB-REV-01..04; this file does not prove schema is deployed.'
+  Note: 'Seven tables (55 columns) matching deployed V3 schema (secureauth_app / secureauth_test).'
 }
 
 Table users {

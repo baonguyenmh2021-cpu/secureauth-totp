@@ -5,13 +5,13 @@
 | Dự án | ĐT16 – SecureAuth-TOTP |
 | Mã tài liệu | D03 |
 | Đường dẫn mục tiêu | `docs/architecture/system_architecture.md` |
-| Phiên bản / ngày | 0.1 – 30/11/2026 |
+| Phiên bản / ngày | 1.0 – Cập nhật đồng bộ theo codebase trên nhánh `develop` |
 | Owner chính | TV6 – Trúc + các thành viên |
 | Reviewer đề xuất | TV1, TV2, TV3, TV4, TV5 |
-| Trạng thái | **DRAFT – bản tổng hợp kiến trúc; chưa được nhóm phê duyệt** |
-| Phụ thuộc | PROJECT_STRUCTURE.md V3, README.md, D01–D02, D04–D14, DEC-AUTH-01–100 |
+| Trạng thái | **Đồng bộ với mã nguồn đang chạy trên `develop` (local dev & PostgreSQL QA); production rollout vẫn là hạng mục riêng** |
+| Phụ thuộc | `PROJECT_STRUCTURE.md`, `README.md`, D01–D14, `docs/threat_model/threat_model.md`, `docs/report/research_evidence.md` |
 
-> Tài liệu này mô tả kiến trúc mục tiêu ở mức hệ thống. Cấu trúc V3 là bản đồ mục tiêu, không chứng minh mọi thư mục, module, bảng hoặc API đã được tạo trên repository. Các quyết định Authentication đã chốt phía TV2 được ghi là baseline thiết kế, không mặc nhiên là hợp đồng đã được tất cả owner chấp thuận hoặc đã triển khai.
+> Tài liệu mô tả kiến trúc Modular Monolith & Layered Architecture thực tế của SecureAuth-TOTP trên nhánh `develop` (6 module Backend: `totp`, `auth`, `qrcode`, `two_factor`, `security_lab`; Frontend React/Vite; PostgreSQL V3 7 bảng). Việc triển khai production (TLS, reverse proxy, rotation key) vẫn là phạm vi riêng ngoài local dev/QA.
 
 > **Nguyên tắc kiểm soát thay đổi:** D03 là bản draft mới. Không dùng tài liệu này để tự sửa `PROJECT_STRUCTURE.md`, README, schema, code hoặc phân công nghiệp vụ. Chỉ cập nhật kiến trúc chung sau khi owner liên quan review và nhóm thống nhất.
 
@@ -514,8 +514,17 @@ Các finding là design review findings, không phải bug đã được tái hi
 **Ghi chú:** Tài liệu được tổng hợp từ nguồn nhóm. Các sơ đồ là mô hình thiết kế, không phải kết quả trích xuất từ code runtime. Chưa chạy ứng dụng, chưa truy cập repository live, chưa chạy migration hoặc test tích hợp trong lần soạn D03.
 
 
-## Sơ đồ tổng quan D16
+## Sơ đồ hệ thống & nguồn có thể chỉnh sửa
 
 ![D16 – System Architecture](../diagrams/system_architecture.png)
 
-D16 là sơ đồ tổng quan 6 module và ranh giới lab. Đây là kiến trúc mục tiêu, không xác nhận các module đã được triển khai hoặc deploy.
+Danh mục sơ đồ chuẩn hóa (kèm source Mermaid/DBML và ảnh PNG/SVG phục vụ báo cáo):
+- Use Case: [use_case.png](../diagrams/use_case.png) | [use_case.mmd](../diagrams/use_case.mmd)
+- System Architecture: [system_architecture.png](../diagrams/system_architecture.png) | [system_architecture.mmd](../diagrams/system_architecture.mmd)
+- ERD: [erd.png](../database/erd.png) | [erd.dbml](../database/erd.dbml)
+- TOTP Algorithm Flow: [totp_algorithm_flow.png](../diagrams/totp_algorithm_flow.png) | [totp_algorithm_flow.mmd](../diagrams/totp_algorithm_flow.mmd)
+- Sequence Đăng nhập 2FA: [authentication_flow.png](../diagrams/authentication_flow.png) | [authentication_flow.mmd](../diagrams/authentication_flow.mmd)
+- Sequence Đăng ký QR & 2FA Setup: [two_factor_setup_flow.png](../diagrams/two_factor_setup_flow.png) | [two_factor_setup_flow.mmd](../diagrams/two_factor_setup_flow.mmd)
+- Rate Limiting Flow: [rate_limiting_flow.png](../diagrams/rate_limiting_flow.png) | [rate_limiting_flow.mmd](../diagrams/rate_limiting_flow.mmd)
+- Replay Protection Flow: [replay_protection_flow.png](../diagrams/replay_protection_flow.png) | [replay_protection_flow.svg](../diagrams/replay_protection_flow.svg) | [replay_protection_flow.mmd](../diagrams/replay_protection_flow.mmd)
+- Threat Model & Trust Boundaries: [threat_model_boundaries.png](../diagrams/threat_model_boundaries.png) | [threat_model_boundaries.svg](../diagrams/threat_model_boundaries.svg) | [threat_model_boundaries.mmd](../diagrams/threat_model_boundaries.mmd) | [threat_model.md](../threat_model/threat_model.md)

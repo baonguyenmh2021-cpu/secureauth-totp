@@ -250,7 +250,7 @@ DB_HOST=localhost
 DB_PORT=5432
 DB_USER=secureauth_app
 DB_PASSWORD=change_me
-DB_NAME=secureauth_dev
+DB_NAME=secureauth_app
 TEST_DB_NAME=secureauth_test
 ```
 
@@ -262,7 +262,7 @@ Tại thư mục `backend`, kiểm tra cấu hình mà không in mật khẩu:
 .venv\Scripts\python.exe -c "from app.core.config import settings; print(settings.APP_NAME); print(settings.database_url); print(settings.test_database_url)"
 ```
 
-Kết quả URL phải trỏ đến `secureauth_dev` và `secureauth_test`, mật khẩu được che. Không gọi phương thức xuất URL chứa mật khẩu thật khi ghi log.
+Kết quả URL phải trỏ đến `secureauth_app` và `secureauth_test`, mật khẩu được che. Không gọi phương thức xuất URL chứa mật khẩu thật khi ghi log.
 
 ## 11. Cài đặt Frontend
 
@@ -277,13 +277,20 @@ npm.cmd ci
 
 ## 12. Khởi động hệ thống
 
-Giữ PostgreSQL hoạt động. Mở hai Terminal tại thư mục gốc repository.
+Có thể khởi động nhanh bằng một lệnh Python từ thư mục gốc sau khi đã chuẩn bị `backend/.venv`, `backend/.env` và `frontend/node_modules`:
+
+```powershell
+backend\.venv\Scripts\python.exe scripts/start_local.py --check-only
+backend\.venv\Scripts\python.exe scripts/start_local.py
+```
+
+Hoặc mở hai Terminal thủ công như sau (giữ PostgreSQL hoạt động):
 
 **Terminal 1 – Backend:**
 
 ```cmd
 cd backend
-.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
 **Terminal 2 – Frontend:**
@@ -295,7 +302,7 @@ npm.cmd run dev
 
 | Địa chỉ | Mục đích |
 |---|---|
-| http://localhost:5173/ | System Health Check UI |
+| http://localhost:5173/ | Giao diện SecureAuth-TOTP (Auth, 2FA QR, Lịch sử & Security Lab) |
 | http://127.0.0.1:8000/docs | Swagger UI |
 | http://127.0.0.1:8000/api/health | Backend health |
 | http://127.0.0.1:8000/api/health/db | Database health |
@@ -476,6 +483,10 @@ Các thí nghiệm Security Lab chỉ thực hiện trên hệ thống, dữ li�
 ## 20. Liên kết
 
 - GitHub Repository: https://github.com/baonguyenmh2021-cpu/secureauth-totp
+- Tổng hợp thực nghiệm & minh chứng báo cáo: `docs/report/research_evidence.md`
+- Threat Model & Trust Boundaries: `docs/threat_model/threat_model.md`
+- Hướng dẫn cài đặt chi tiết: `docs/guides/installation.md`
+- Hướng dẫn kiểm thử: `docs/guides/testing_guide.md`
 - Git for Windows: https://git-scm.com/download/win
 - Python: https://www.python.org/downloads/
 - Node.js: https://nodejs.org/

@@ -22,16 +22,16 @@ Rubric PDF ĐT16 yêu cầu báo cáo có ít nhất **10 test cases**, bao gồ
 
 ## 2. Test ownership
 
-| TV | Scope | Test targets từ PROJECT_STRUCTURE V3 |
+| TV | Scope | Active test files trên nhánh `develop` |
 |---|---|---|
 | TV1 | HOTP/TOTP | `test_hotp.py`, `test_totp.py`, `test_totp_verify.py` |
-| TV2 | Password/Auth | `test_password.py`, `test_auth_register.py`, `test_auth_login.py`, `test_auth_session.py`, `test_auth_challenge.py` |
-| TV3 | Frontend | Login/Register/VerifyOTP/TwoFactorSetup/ProtectedRoute; Vitest/Testing Library |
-| TV4 | Secret/QR/2FA/Replay | `test_secret_manager.py`, `test_secret_encryption.py`, `test_otpauth_uri.py`, `test_qr_generator.py`, `test_two_factor_setup.py`, `test_two_factor_verify.py`, `test_otp_replay.py` |
-| TV5 | Security/Rate/Drift/Logging | `test_rate_limiter.py`, `test_clock_drift.py`, `test_replay_security.py`, `test_security_logging.py`, `test_auth_security.py` |
-| TV6 | DB/Integration/QA | `tests/integration/test_database.py`, `test_migration.py`, `test_auth_flow.py`, `test_two_factor_flow.py`, `test_security_flow.py`, `test_concurrency.py`, `test_full_workflow.py` |
+| TV2 | Password/Auth | `test_password.py`, `test_auth_schemas.py`, `integration/test_auth_repository.py`, `integration/test_auth_token_services.py`, `integration/test_auth_service.py`, `integration/test_auth_http.py` |
+| TV3 | Frontend | Vitest + Testing Library tại `frontend/src/tests/*.test.tsx` (`App`, `AuthContext`, `LoginPage`, `RegisterPage`, `VerifyOTPPage`, `TwoFactorSetupPage`, `LoginHistoryPage`, `SecurityLabPage`, `ProtectedRoute`, `useCountdown`) |
+| TV4 | Secret/QR/2FA/Replay | `test_secret_manager.py`, `test_secret_encryption.py`, `test_otpauth_uri.py`, `test_qr_generator.py`, `test_two_factor_setup.py`, `test_two_factor_verify.py`, `test_otp_replay.py`, `test_activation_readiness.py` |
+| TV5 | Security/Rate/Drift/Logging | `security_lab/test_rate_limiter.py`, `security_lab/test_security_logging.py`, `security_lab/test_security_read_api.py`, `security_lab/test_auth_security.py`, `security_lab/test_otp_login_integration.py`, `security_lab/test_group_e_experiments.py`, `security_lab/test_group_e_v2.py`, `security_lab/test_activation_lifecycle.py`, `security_lab/test_lab_environment.py` |
+| TV6 | DB/Integration/QA | `integration/test_database.py`, `integration/test_concurrency.py`, `integration/test_auth_flow.py`, `integration/test_two_factor_flow.py`, `integration/test_activation_startup.py` (kèm `scripts/verify_baseline.py` và `alembic heads`) |
 
-Tên file là target V3; xác minh file tồn tại trên branch trước khi chạy.
+> **Phân biệt placeholder V3 cũ và test thực tế:** Các file tên khung V3 ban đầu như `test_auth_register.py`, `test_auth_login.py`, `test_auth_session.py`, `test_clock_drift.py`, `test_replay_security.py`, `integration/conftest.py`, `test_migration.py`, `test_security_flow.py`, `test_full_workflow.py` là placeholder `0 byte` (chưa từng chứa code test) nên đã được dọn bỏ; các test nghiệp vụ thực sự đã được triển khai tập trung trong những file `integration/` và `security_lab/` liệt kê ở bảng trên (`test_auth_schemas.py`, `test_auth_*.py`, `test_group_e_*.py`, `test_auth_security.py`, `test_auth_flow.py`, `test_two_factor_flow.py`, `test_database.py`, `test_concurrency.py`). `test_auth_challenge.py` là tên dự kiến V3 không tách file riêng vì `challenge_service` được test trong `test_auth_token_services.py`, `test_auth_service.py` và `test_auth_flow.py`.
 
 ## 3. Test layers
 
@@ -136,20 +136,20 @@ DBT plan cần cập nhật sau khi TV6 tích hợp DB-REV-01–04; schema V2 ch
 
 ## 8. Lệnh chạy – chỉ khi file/environment sẵn sàng
 
-Backend từ `backend/`:
+Backend từ `backend/` (chú ý trên Windows nếu shell chạy trong sandbox chặn loopback localhost/5432, các test PostgreSQL/HTTP cần chạy trong shell có kết nối PostgreSQL local `secureauth_test`):
 ```powershell
 .\.venv\Scripts\python.exe -m pytest tests/test_hotp.py tests/test_totp.py tests/test_totp_verify.py -v
-.\.venv\Scripts\python.exe -m pytest tests/test_password.py tests/test_auth_register.py tests/test_auth_login.py tests/test_auth_session.py tests/test_auth_challenge.py -v
-.\.venv\Scripts\python.exe -m pytest tests/test_secret_manager.py tests/test_secret_encryption.py tests/test_otpauth_uri.py tests/test_qr_generator.py tests/test_two_factor_setup.py tests/test_two_factor_verify.py tests/test_otp_replay.py -v
-.\.venv\Scripts\python.exe -m pytest tests/test_rate_limiter.py tests/test_clock_drift.py tests/test_replay_security.py tests/test_security_logging.py tests/test_auth_security.py -v
+.\.venv\Scripts\python.exe -m pytest tests/test_password.py tests/test_auth_schemas.py tests/test_secret_manager.py tests/test_secret_encryption.py tests/test_otpauth_uri.py tests/test_qr_generator.py tests/test_two_factor_setup.py tests/test_two_factor_verify.py tests/test_otp_replay.py tests/test_activation_readiness.py -v
+.\.venv\Scripts\python.exe -m pytest tests/security_lab/ -v
 .\.venv\Scripts\python.exe -m pytest tests/integration/ -v
 ```
 
 Frontend từ `frontend/`:
 ```powershell
-npm.cmd run build
+npm.cmd run typecheck
 npm.cmd run lint
 npm.cmd run test
+npm.cmd run build
 ```
 
 Chỉ chạy script tồn tại trong `package.json`. Không chạy nếu test file chưa tạo hoặc fixture trỏ sai DB.

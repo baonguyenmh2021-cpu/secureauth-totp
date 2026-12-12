@@ -1,0 +1,29 @@
+sequenceDiagram
+    autonumber
+    participant U as Authenticated User (Browser)
+    participant A as Authenticator App (Offline)
+    participant API as TwoFactor Router/Service
+    participant DB as PostgreSQL
+
+    U->>API: POST /api/2fa/setup {password}
+    API->>DB: Kiểm tra Session + Lock RateLimit (PASSWORD) + Verify Argon2id
+    API->>API: Sinh CSPRNG secret (20 bytes Base32) + mã hóa Fernet
+    API->>API: Tạo otpauth:// URI & QR PNG Data URL (TTL 300s)
+    API->>DB: Lưu encrypted_secret, status='PENDING', ghi audit, commit
+    API-->>U: HTTP 200 {status='PENDING', qr_code, algorithm='SHA1', digits=6, period=30}
+
+    U->>A: Quét QR offline trên điện thoại
+    A-->>U: Sinh mã OTP 6 chữ số theo bước thời gian hiện tại
+
+    U->>API: POST /api/2fa/enable {password, otp}
+    API->>API: Kiểm tra ActivationReadiness (chỉ dev & approved=True)
+    API->>DB: Lock RateLimit (PASSWORD, ENROLLMENT) -> User -> TotpCredential -> Sessions -> Challenges
+    API->>API: Verify password + giải mã secret + match_totp(window=1)
+    alt OTP không khớp hoặc PENDING đã hết hạn (300s)
+        API->>DB: Rollback savepoint, ghi attempt/audit lỗi, commit
+        API-->>U: HTTP 401 INVALID_OTP / 409 SETUP_EXPIRED
+    else OTP hợp lệ
+        API->>DB: status='ENABLED', last_used_time_step=matched_step, verified_at=now<br/>Thu hồi mọi AuthSession & AuthChallenge hiện có, ghi audit
+        DB-->>API: COMMIT
+        API-->>U: HTTP 200 {enabled=true, reauthentication_required=true} + Clear Cookie
+    end

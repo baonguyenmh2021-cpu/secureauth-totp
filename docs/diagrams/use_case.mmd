@@ -1,0 +1,42 @@
+flowchart LR
+    Guest([Người dùng chưa đăng nhập])
+    PwdUser([Người dùng phiên PASSWORD])
+    TotpUser([Người dùng phiên TOTP])
+    AuthApp([Ứng dụng Authenticator trên điện thoại])
+
+    subgraph WebApp["SecureAuth-TOTP (FastAPI + React + PostgreSQL)"]
+        UC1(Đăng ký tài khoản /api/auth/register)
+        UC2(Đăng nhập bước 1 /api/auth/login)
+        UC3(Xác minh OTP bước 2 /api/auth/verify-otp)
+        UC4(Xem phiên hiện tại /api/auth/me)
+        UC5(Đăng xuất /api/auth/logout)
+        UC6(Thiết lập QR TOTP /api/2fa/setup)
+        UC7(Kích hoạt 2FA /api/2fa/enable)
+        UC8(Hủy chờ kích hoạt /api/2fa/cancel-setup)
+        UC9(Tắt 2FA /api/2fa/disable)
+        UC10(Xem trạng thái 2FA /api/2fa/status)
+        UC11(Xem lịch sử & thống kê bảo mật)
+        UC12(Xem kết quả Security Lab)
+    end
+
+    Guest --> UC1
+    Guest --> UC2
+    Guest --> UC3
+    PwdUser --> UC4
+    PwdUser --> UC5
+    PwdUser --> UC6
+    PwdUser --> UC7
+    PwdUser --> UC8
+    PwdUser --> UC10
+    PwdUser --> UC11
+    PwdUser --> UC12
+    TotpUser --> UC4
+    TotpUser --> UC5
+    TotpUser --> UC9
+    TotpUser --> UC10
+    TotpUser --> UC11
+    TotpUser --> UC12
+    UC6 -. "Quét mã QR / URI otpauth offline" .-> AuthApp
+    AuthApp -. "Sinh mã OTP 6 chữ số (SHA-1, 30s)" .-> UC7
+    AuthApp -. "Sinh mã OTP 6 chữ số (SHA-1, 30s)" .-> UC3
+    AuthApp -. "Sinh mã OTP 6 chữ số (SHA-1, 30s)" .-> UC9

@@ -1,0 +1,39 @@
+sequenceDiagram
+    autonumber
+    participant U as Browser SPA
+    participant R as FastAPI Auth Router
+    participant S as AuthService + SecurityAdapter
+    participant M as TwoFactorService + TOTP Core
+    participant DB as PostgreSQL (Row Locks)
+
+    U->>R: POST /api/auth/login {username, password}<br/>(Origin + X-CSRF-Guard: 1)
+    R->>S: Kiểm tra không có session hợp lệ (409 nếu có)
+    S->>DB: Khóa RateLimitState (PASSWORD scope) + SELECT User
+    alt Bị chặn Rate Limit
+        DB-->>R: HTTP 429 RATE_LIMITED + Retry-After
+    else Mật khẩu sai / không tồn tại user
+        S->>S: Argon2id verify (hoặc dummy_verify)
+        S->>DB: Tăng counter, ghi LoginAttempt & SecurityLog, commit
+        DB-->>R: HTTP 401 INVALID_CREDENTIALS
+    else Mật khẩu đúng & 2FA chưa ENABLED
+        S->>DB: Tạo PASSWORD AuthSession, ghi audit, commit
+        R-->>U: HTTP 200 AUTHENTICATED + HttpOnly Cookie
+    else Mật khẩu đúng & 2FA ENABLED
+        S->>DB: Thu hồi challenge mở cũ, tạo LOGIN_OTP Challenge (120s TTL)
+        R-->>U: HTTP 200 OTP_REQUIRED {challenge_id, expires_in=120}<br/>(Không cấp cookie session; giữ challenge trong React memory)
+    end
+
+    U->>R: POST /api/auth/verify-otp {challenge_id, otp}
+    R->>S: Validate schema + Origin/CSRF + context
+    S->>DB: Khóa RateLimitState (OTP) -> User -> TotpCredential -> AuthChallenge
+    S->>M: Giải mã secret (Fernet) + match_totp(window=1)
+    M->>M: Kiểm tra MATCHED và matched_step > last_used_time_step
+    alt OTP sai / AMBIGUOUS / Replay / Challenge hết hạn
+        M-->>S: Reject trong savepoint
+        S->>DB: Tăng OTP failure counter, ghi LoginAttempt/SecurityLog, commit
+        R-->>U: HTTP 401 INVALID_OTP hoặc INVALID_CHALLENGE (no cookie)
+    else OTP hợp lệ & chưa từng dùng step
+        S->>DB: Cập nhật last_used_time_step, consumed_at, tạo TOTP Session, ghi audit
+        DB-->>S: COMMIT thành công
+        R-->>U: HTTP 200 AUTHENTICATED + Set-Cookie (Cache-Control: no-store)
+    end

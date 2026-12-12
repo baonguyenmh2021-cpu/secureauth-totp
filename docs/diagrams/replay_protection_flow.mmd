@@ -1,0 +1,15 @@
+flowchart TD
+    Req(["POST /api/auth/verify-otp hoặc /api/2fa/enable hoặc /api/2fa/disable"]) --> Locks["Lấy khóa DB theo thứ tự chuẩn:<br/>1. RateLimitState (sorted)<br/>2. User<br/>3. TotpCredential (FOR UPDATE)<br/>4. AuthChallenge (FOR UPDATE theo id)<br/>5. AuthSession / Advisory Lock"]
+    Locks --> ChallengeCheck{"Với Login OTP:<br/>consumed_at IS NULL AND revoked_at IS NULL<br/>AND expires_at > database_now()?"}
+    ChallengeCheck -->|Không| RejectChallenge(["Rollback savepoint nghiệp vụ<br/>Ghi CHALLENGE_REJECTED -> HTTP 401 INVALID_CHALLENGE"])
+    ChallengeCheck -->|Có| Decrypt["Giải mã encrypted_secret bằng Fernet key"]
+    Decrypt --> Match["Gọi Core: match_totp(secret, otp, now, window=1)"]
+    Match --> MatchStatus{"result.status"}
+    MatchStatus -->|NO_MATCH| FailOTP(["Ghi OTP_VERIFICATION_FAILED<br/>Tăng Rate Limit -> HTTP 401 INVALID_OTP"])
+    MatchStatus -->|AMBIGUOUS| FailAmbiguous(["Từ chối fail-closed DEC-AUTH-73<br/>Ghi OTP_VERIFICATION_FAILED (không lộ AMBIGUOUS) -> HTTP 401 INVALID_OTP"])
+    MatchStatus -->|MATCHED step S| ReplayCheck{"last_used_time_step IS NOT NULL<br/>AND S <= last_used_time_step?"}
+    ReplayCheck -->|Có: Đã dùng tại Enable/Login/Disable| RejectReplay(["Từ chối Replay trong savepoint<br/>Ghi OTP_REPLAY_REJECTED (reason=OTP_REPLAY)<br/>Tăng Rate Limit -> HTTP 401 INVALID_OTP<br/>Challenge vẫn chưa bị consume cho tới TTL/thử lại"])
+    ReplayCheck -->|Không: Step mới S > prior| Atomic["Trong 1 PostgreSQL Transaction:<br/>- totp_credentials.last_used_time_step = S<br/>- auth_challenges.consumed_at = now (UNIQUE challenge_id trên sessions)<br/>- INSERT sessions / hoặc chuyển ENABLED/DISABLED & revoke<br/>- INSERT login_attempts + security_logs"]
+    Atomic --> CommitCheck{"Commit DB & Audit?"}
+    CommitCheck -->|Lỗi DB/Audit outage| Rollback(["Rollback toàn bộ transaction<br/>last_used_time_step & consumed_at không đổi<br/>Không cấp Session/Cookie -> HTTP 503"])
+    CommitCheck -->|Thành công| Success(["HTTP 200 + Set-Cookie / Clear-Cookie"])
