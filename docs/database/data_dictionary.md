@@ -1,11 +1,5 @@
-> **HISTORICAL DESIGN DRAFT - GS-05 (2026-12-05)**
->
-> Preserved from documentation commit `8a396ca`.
-> This document has not been revalidated against BE-05.
-> Current implementation and newer integration evidence take precedence.
-> Do not use historical SQL, migration, API or activation instructions
-> as authorization to change the current system.
-> Owner review and source alignment remain pending.
+> **Cập nhật đồng bộ Schema V3 (`develop`):**
+> Tài liệu D14 dưới đây đã được đối chiếu với `backend/sql/schema/secureauth_schema_v3_app.sql`, `backend/alembic/versions/0001_schema_v3.py`, 7 SQLAlchemy ORM models trong `backend/app/database/models/` và kiểm tra catalog qua `backend/scripts/verify_baseline.py` + `tests/integration/test_database.py` (7 bảng, 55 cột, DB-REV-01..04 đã triển khai đầy đủ trong V3). Việc phê duyệt rollout production và tối thiểu hóa quyền role DB vẫn là hạng mục quản trị riêng.
 
 # SecureAuth-TOTP – Data Dictionary
 
@@ -14,11 +8,11 @@
 | Mã tài liệu | D14 |
 | Owner | TV6 – Trúc |
 | Reviewer | TV2 (users/challenge/session), TV4 (credential), TV5 (attempt/log/rate) |
-| Phiên bản | 0.1 – 30/11/2026 |
-| Trạng thái | **DRAFT – target schema sau DB-REV-01–04; chưa phải schema đã migrate** |
-| Nguồn | SQL V2, TV6 Database Review V2, TV2 Design Bài 03, HANDOFF |
+| Phiên bản | 1.0 – Đồng bộ V3 Baseline |
+| Trạng thái | **Đồng bộ với `secureauth_schema_v3_app.sql` & `0001_schema_v3.py` (7 bảng / 55 cột; DB-REV-01..04 đã triển khai)** |
+| Nguồn | `backend/sql/schema/secureauth_schema_v3_app.sql`, `0001_schema_v3.py`, TV2 DEC-AUTH, HANDOFF |
 
-> D14 mô tả 7 bảng logic. SQL V2 là DDL đề xuất cũ; DB-REV-01–04 là các thay đổi được TV2 yêu cầu sau review. Không chạy DDL cũ hoặc DBML này trực tiếp trên DB đang có dữ liệu. TV6 phải tạo migration mới, review và kiểm thử trên `secureauth_test`.
+> D14 mô tả chính xác 7 bảng thực tế trong baseline V3 (`secureauth_app` / `secureauth_test`). Không tự ý chạy migration/stamp trên DB đang có bảng khi chưa có quyết định của owner.
 
 ## 1. Quy ước chung
 
@@ -180,35 +174,23 @@ Composite PK `(scope,scope_key)`. CHECK target: scope PASSWORD/OTP/ENROLLMENT (D
 
 Chính sách xóa cuối cần TV6 + TV2/TV4/TV5 review. Không suy ra từ ERD rằng xóa User luôn an toàn với audit retention.
 
-## 11. Index, trigger và revisions
+## 11. Index, trigger và baseline V3 đã triển khai
 
-TV6 review ghi SQL V2 có 13 secondary indexes và 3 triggers; số lượng/nội dung cần đối chiếu lại sau DB-REV-01–04. Không coi đó là kết quả migration đã chạy.
+Schema SQL-first V3 (`backend/sql/schema/secureauth_schema_v3_app.sql`) và Alembic revision `0001_schema_v3` đã triển khai đầy đủ 7 bảng (55 cột), 14 explicit indexes (gồm partial unique index `uq_auth_challenges_open_user` cho `DB-REV-01`), 3 triggers `updated_at`, composite FK `sessions.(auth_challenge_id, user_id)` (`DB-REV-02`), scope/key CHECK (`DB-REV-03`), và `UNIQUE(request_id, attempt_type)` (`DB-REV-04`). Baseline catalog check (`verify_baseline.py`) xác nhận 87 catalog constraints, 28 catalog indexes, 3 triggers, 1 function và 5 sequences trên PostgreSQL 18.6.
 
-Index targets cần TV6 kiểm tra:
-- Challenge: user, expiry, partial unique open user.
-- Session: user, expiry, unique challenge evidence.
-- Attempts: user/type/time, IP/type/time, identifier digest/time, attempted_at, unique request/type.
-- Security logs: user/event/time, IP/event/time, request_id, created_at.
-- Rate state: updated_at và PK scope/key.
+`updated_at` trigger/function được quản lý tập trung từ DDL SQL V3 + `0001_schema_v3.py`, không dùng `Base.metadata.create_all()`.
 
-`updated_at` trigger/function cần thống nhất một nguồn quản lý. Không tạo trigger trùng hoặc dùng `create_all` thay Alembic migrations.
+## 12. Checklist đối chiếu V3 & QA
 
-## 12. DB review & migration gate
-- [ ] TV2 xác nhận User, Challenge, Session và evidence semantics.
-- [ ] TV4 xác nhận Credential lifecycle, encrypted_secret, replay step.
-- [ ] TV5 xác nhận scopes, scope_key, attempt/event fields và IP policy.
-- [ ] TV6 xác nhận D13 DBML, types, CHECK/UNIQUE/FK/indexes.
-- [ ] DB-REV-01–04 triển khai bằng migration mới; không sửa revision đã áp dụng.
-- [ ] Migration test trên DB test trống và schema cũ theo plan đã duyệt.
-- [ ] Concurrency test bằng PostgreSQL và connection/Session riêng.
-- [ ] Không dùng SQLite thay bằng chứng PostgreSQL row lock/INET/constraints.
+- [x] TV2 semantics: User, Challenge partial unique open user (`DB-REV-01`), Session composite FK evidence (`DB-REV-02`).
+- [x] TV4 semantics: Credential lifecycle (`DISABLED`/`PENDING`/`ENABLED`), `encrypted_secret`, `last_used_time_step >= 0`.
+- [x] TV5 semantics: Rate limit scopes `PASSWORD`/`OTP`/`ENROLLMENT` (`DB-REV-03`), `attempt`/`security_logs` (`DB-REV-04`), canonical IP.
+- [x] TV6 DDL V3 & ORM parity kiểm chứng trên PostgreSQL `secureauth_test` với connection/Session độc lập (không dùng SQLite).
 
 ## 13. Nguồn
-- `secureauth_schema_v2.sql` – DDL đề xuất 7 bảng (cũ, thiếu DB-REV-01–04).
-- `TV6_01_Nhan_xet_va_thiet_ke_Database_V2_Workflow.docx`.
-- `TV6_02_Huong_dan_trien_khai_Database_GitHub_Workflow.docx`.
-- `TV2_Bai_03_Authentication_Design.docx` – DB-REV-01–04, DEC-AUTH-35/51/52/75/83–90.
-- `HANDOFF_SecureAuth_Tai_lieu_chung.md`.
+- `backend/sql/schema/secureauth_schema_v3_app.sql` & `backend/sql/check/check_schema.sql`.
+- `backend/alembic/versions/0001_schema_v3.py` & `backend/scripts/verify_baseline.py`.
+- `docs/reviews/TV6_BE05_REVIEW.md` & `evidence/be05/be05_regression_20261205.md`.
 
 ## 14. ERD
 

@@ -1,0 +1,35 @@
+flowchart TD
+    Browser["Browser SPA (React 19 + TypeScript + Vite)<br/>Chỉ giữ Challenge trong React memory; Cookie HttpOnly"]
+    Proxy["Vite Dev Proxy / Reverse Proxy<br/>Same-origin /api -> 127.0.0.1:8000"]
+
+    subgraph FastAPI["Backend Modular Monolith (FastAPI)"]
+        Guard["HTTP Boundary & Dependencies<br/>Origin allowlist | X-CSRF-Guard | JSON | ASGI peer IP | Cache-Control: no-store"]
+        Auth["auth module<br/>router, service, schemas, repository,<br/>challenge_service, session_service"]
+        MFA["two_factor module<br/>router, service, repository,<br/>secret_manager, encryption (Fernet), replay_protection"]
+        QR["qrcode module<br/>uri_builder, qr_generator"]
+        Core["totp module (Pure RFC 4226 / 6238)<br/>hotp.py, totp.py (Không DB, không HTTP)"]
+        SecLab["security_lab module<br/>RateLimiter, SecurityLogger, Read APIs,<br/>Isolated Lab Experiments"]
+    end
+
+    subgraph Storage["PostgreSQL 18 (V3 Schema - 7 bảng)"]
+        DBApp[("secureauth_app<br/>Runtime Database")]
+        DBTest[("secureauth_test<br/>Isolated QA Schema qa_*")]
+        Artifacts[("data/experiments/*.json<br/>Kết quả thí nghiệm đọc tĩnh")]
+    end
+
+    Browser -->|REST JSON /api| Proxy
+    Proxy --> Guard
+    Guard --> Auth
+    Guard --> MFA
+    Guard --> SecLab
+    Auth -->|verify_login_otp / re-auth| MFA
+    Auth -->|check & record attempts/logs| SecLab
+    MFA -->|check & record enrollment/otp| SecLab
+    MFA -->|OTPAuth URI & QR PNG| QR
+    MFA -->|match_totp / step| Core
+    SecLab -->|experiment runs| Core
+    Auth --> DBApp
+    MFA --> DBApp
+    SecLab --> DBApp
+    SecLab --> Artifacts
+    SecLab -. "QA / Integration tests" .-> DBTest

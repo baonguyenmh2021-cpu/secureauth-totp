@@ -1,0 +1,26 @@
+flowchart LR
+    subgraph TB1["TB1: Client & Offline Authenticator"]
+        Phone["Authenticator App<br/>(TOTP Secret trên thiết bị)"]
+        Browser["Browser SPA (React Memory)<br/>- Challenge ID trong memory<br/>- Cookie HttpOnly SameSite=Lax<br/>- KHÔNG dùng Web Storage"]
+    end
+
+    subgraph TB2["TB2: HTTP / Transport Boundary"]
+        Proxy["Vite Dev Proxy / Edge TLS"]
+        HTTPGuard["FastAPI Route Guard<br/>- Exact Origin allowlist<br/>- X-CSRF-Guard: 1<br/>- JSON Content-Type<br/>- ASGI Peer IP (không tin X-Forwarded-For)<br/>- __Host- Cookie ngoài dev<br/>- Cache-Control: no-store"]
+    end
+
+    subgraph TB3["TB3: Application & Cryptographic Core"]
+        Services["AuthService + TwoFactorService<br/>+ SecurityAdapter + ActivationGuard"]
+        Crypto["Cryptographic Primitives<br/>- Argon2id + dummy_verify<br/>- Fernet AES-CBC+HMAC (TOTP_ENCRYPTION_KEY)<br/>- Independent HMAC Key (SECURITY_IDENTIFIER_HMAC_KEY)<br/>- Pure RFC 6238 Core (match_totp, compare_digest)"]
+    end
+
+    subgraph TB4["TB4: PostgreSQL Storage & Audit"]
+        PG[("PostgreSQL 18 (V3 Schema)<br/>- Row-level locking có thứ tự<br/>- Partial UNIQUE challenge mở<br/>- UNIQUE auth_challenge_id trên sessions<br/>- SHA-256 token digests<br/>- Sanitized login_attempts & security_logs")]
+    end
+
+    Phone -. "QR Setup (một lần) / OTP 6 số" .-> Browser
+    Browser -->|"HTTP(S) Cookie + CSRF Header"| Proxy
+    Proxy -->|"Loopback / HTTPS"| HTTPGuard
+    HTTPGuard -->|"Validated Context & DTO"| Services
+    Services <-->|"In-memory decrypt & verify"| Crypto
+    Services <-->|"Locked Transaction + Savepoint"| PG

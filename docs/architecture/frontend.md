@@ -52,10 +52,8 @@ Không nâng dependency hoặc thay đổi giới hạn chunk trong FEH-13.3/13.
 | `services/` | apiClient, apiErrors, authApi, totpApi, securityApi |
 | `types/` | auth.types, totp.types, security.types |
 | `tests/` | 10 file test, setup.ts |
-| `App.css`, `index.css`, `assets/` | Styles, hình ảnh/tài nguyên |
-| `mocks/` | 3 placeholder 0 byte; không phải mock runtime |
-
-Cây chi tiết và các placeholder giữ nguyên xem mục 2 của `PROJECT_STRUCTURE.md`. Các file CSS module 0 byte, `eslint.config.js` rỗng và assets scaffold không phải chức năng đã hoàn tất. Lint hiện dùng `.oxlintrc.json`.
+| `App.css`, `index.css`, `public/` | Styles hợp nhất và favicon SVG |
+| *(Đã dọn ở cleanup)* | Không còn `mocks/` (3 placeholder 0 byte), các file `*.module.css` rỗng, `eslint.config.js` rỗng hoặc assets SVG/PNG mẫu không dùng. Lint hiện dùng `.oxlintrc.json`. |
 
 ```mermaid
 flowchart TD

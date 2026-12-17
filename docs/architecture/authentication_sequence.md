@@ -337,11 +337,11 @@ flowchart TD
 
 | SD | UC / AC chính | File TV2 chủ yếu | Test |
 |---|---|---|---|
-| 01 | UC-01; AC-01,02,17,18 | router, schemas, service, repository, security | test_auth_register.py |
-| 02 | UC-02; AC-03–05,15,17 | router, schemas, service, repository, security, challenge_service, session_service | test_auth_login.py |
-| 03 | UC-03; AC-06–11,15,17 | router, schemas, service, repository, challenge_service, session_service, security | test_auth_challenge.py |
-| 04 | UC-04; AC-11,12,16,18 | router, schemas, dependencies, session_service, repository, security | test_auth_session.py |
-| 05 | UC-05; AC-12,13,16 | router, schemas, service, session_service, repository, security | test_auth_session.py |
+| 01 | UC-01; AC-01,02,17,18 | router, schemas, service, repository, security | test_auth_schemas.py; integration/test_auth_*.py |
+| 02 | UC-02; AC-03–05,15,17 | router, schemas, service, repository, security, challenge_service, session_service | test_auth_schemas.py; integration/test_auth_*.py |
+| 03 | UC-03; AC-06–11,15,17 | router, schemas, service, repository, challenge_service, session_service, security | integration/test_auth_token_services.py; test_auth_flow.py |
+| 04 | UC-04; AC-11,12,16,18 | router, schemas, dependencies, session_service, repository, security | integration/test_auth_http.py; test_auth_flow.py |
+| 05 | UC-05; AC-12,13,16 | router, schemas, service, session_service, repository, security | integration/test_auth_http.py; test_auth_flow.py |
 
 UC và AC ở bảng là dạng rút gọn của UC-AUTH/AC-AUTH. Guard và dependencies hỗ trợ mọi endpoint phù hợp. AC-14 tích hợp TV4/TV6; `test_password.py` kiểm thử utility dùng chung. TV6 phối hợp `tests/integration/test_auth_flow.py`, `test_concurrency.py` và các bài test tích hợp liên quan. Không tạo mã BR mới.
 

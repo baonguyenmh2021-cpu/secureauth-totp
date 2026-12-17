@@ -42,9 +42,9 @@ def test_repository_replay(lab_db, lab_identity, fake_clock, concurrent):
             ciphertext="synthetic-placeholder", now=now, expires_at=now + timedelta(minutes=5))
         repo.activate(credential, step=99, now=now)
         cid = credential.id
-    barrier = Barrier(4)
+    barrier = Barrier(4) if concurrent else None
     def consume(_):
-        if concurrent:
+        if barrier is not None:
             barrier.wait(timeout=10)
         with lab_db.session() as db, db.begin():
             repo = CredentialRepository(db)

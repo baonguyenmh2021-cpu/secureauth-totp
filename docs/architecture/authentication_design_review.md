@@ -74,11 +74,11 @@ Không yêu cầu PostgreSQL chạy để unit test hash/password/digest/token; 
 
 | UC | AC chính | File |
 |---|---|---|
-| UC-AUTH-01 | 01,02,17,18 | test_auth_register.py; test_password.py |
-| UC-AUTH-02 | 03–05,15,17 | test_auth_login.py; test_password.py |
-| UC-AUTH-03 | 06–11,15,17 | test_auth_challenge.py |
-| UC-AUTH-04 | 11,12,16,18 | test_auth_session.py |
-| UC-AUTH-05 | 12,13,16 | test_auth_session.py |
+| UC-AUTH-01 | 01,02,17,18 | test_auth_schemas.py; integration/test_auth_*.py; test_password.py |
+| UC-AUTH-02 | 03–05,15,17 | test_auth_schemas.py; integration/test_auth_*.py; test_password.py |
+| UC-AUTH-03 | 06–11,15,17 | integration/test_auth_token_services.py; integration/test_auth_flow.py |
+| UC-AUTH-04 | 11,12,16,18 | integration/test_auth_http.py; integration/test_auth_flow.py |
+| UC-AUTH-05 | 12,13,16 | integration/test_auth_http.py; integration/test_auth_flow.py |
 | Liên module TV4/TV6 | 14,17 | integration/test_auth_flow.py, test_concurrency.py và test liên quan |
 
 AC IDs ở bảng viết tắt của AC-AUTH-. Các test xuyên suốt không giới hạn ở một file. 16 TC-TX theo Bài 03.6 sử dụng PostgreSQL secureauth_test và DB sessions độc lập. Bổ sung coverage TTL hết trong lúc verify, TTL tạo sau chờ lock và late expiry rollback partial mutations vào các test liên quan (không tự tăng Excel count). Toàn bộ AC chưa chạy/chưa nghiệm thu.

@@ -1,0 +1,230 @@
+{
+  "provenance": {
+    "run_id": "1e7e86e9d6f2449d93e749b750123706",
+    "commit": "4377f57a04821d817eb896f7d78ba11bf0e62a9a",
+    "source_scopes": [
+      "backend",
+      "data/test_vectors",
+      "scripts"
+    ],
+    "backend_dirty": false,
+    "source_dirty": false,
+    "working_tree_dirty": false,
+    "backend_patch_sha256": null,
+    "combined_source_sha256": null,
+    "staged_files": [],
+    "unstaged_files": [],
+    "untracked_source_files": [],
+    "measured_at_utc": "2026-12-12T06:29:41.670135+00:00",
+    "environment": {
+      "os": "Windows 10",
+      "python": "3.11.9",
+      "postgresql": "PostgreSQL 18.6 on x86_64-windows, compiled by msvc-19.44.35228, 64-bit"
+    }
+  },
+  "rfc_vectors": {
+    "rfc4226": "10/10",
+    "rfc6238": "18/18"
+  },
+  "exp01": {
+    "isolated_simulation": {
+      "before": {
+        "total": 20,
+        "checked": 20,
+        "blocked": 0,
+        "accepted": 0
+      },
+      "after": {
+        "total": 20,
+        "checked": 5,
+        "blocked": 15,
+        "accepted": 0
+      },
+      "p95_ms": 0.0504
+    },
+    "http_postgresql_integration": {
+      "total_requests": 20,
+      "checked_before_block": 5,
+      "blocked_http_429": 15,
+      "block_rate_pct": 75.0,
+      "mean_ms": 357.289,
+      "p95_ms": 422.607,
+      "retry_after_header_s": 60,
+      "post_cooldown_recovery_status": 200,
+      "password_scope_independent_during_otp_block": true,
+      "ip_30_failure_threshold_429_verified": true
+    }
+  },
+  "exp02": {
+    "profile": {
+      "algorithm": "SHA1",
+      "digits": 6,
+      "period": 30,
+      "t0": 0
+    },
+    "positions": [
+      0,
+      1,
+      15,
+      28,
+      29
+    ],
+    "offsets": [
+      -90,
+      -75,
+      -60,
+      -45,
+      -30,
+      -15,
+      0,
+      15,
+      30,
+      45,
+      60,
+      75,
+      90
+    ],
+    "total_cases": 195,
+    "window_summary": [
+      {
+        "window": 0,
+        "accepted": 10,
+        "rejected": 55,
+        "total": 65,
+        "acceptance_rate_pct": 15.38
+      },
+      {
+        "window": 1,
+        "accepted": 30,
+        "rejected": 35,
+        "total": 65,
+        "acceptance_rate_pct": 46.15
+      },
+      {
+        "window": 2,
+        "accepted": 50,
+        "rejected": 15,
+        "total": 65,
+        "acceptance_rate_pct": 76.92
+      }
+    ],
+    "by_position": {
+      "0": {
+        "0": {
+          "accepted": 2,
+          "total": 13
+        },
+        "1": {
+          "accepted": 6,
+          "total": 13
+        },
+        "2": {
+          "accepted": 10,
+          "total": 13
+        }
+      },
+      "1": {
+        "0": {
+          "accepted": 2,
+          "total": 13
+        },
+        "1": {
+          "accepted": 6,
+          "total": 13
+        },
+        "2": {
+          "accepted": 10,
+          "total": 13
+        }
+      },
+      "15": {
+        "0": {
+          "accepted": 2,
+          "total": 13
+        },
+        "1": {
+          "accepted": 6,
+          "total": 13
+        },
+        "2": {
+          "accepted": 10,
+          "total": 13
+        }
+      },
+      "28": {
+        "0": {
+          "accepted": 2,
+          "total": 13
+        },
+        "1": {
+          "accepted": 6,
+          "total": 13
+        },
+        "2": {
+          "accepted": 10,
+          "total": 13
+        }
+      },
+      "29": {
+        "0": {
+          "accepted": 2,
+          "total": 13
+        },
+        "1": {
+          "accepted": 6,
+          "total": 13
+        },
+        "2": {
+          "accepted": 10,
+          "total": 13
+        }
+      }
+    }
+  },
+  "exp03": {
+    "level_1_simulation": {
+      "level": "in_memory_simulation",
+      "rows": [
+        {
+          "case_id": "sequential",
+          "attempts": 10,
+          "accepted": 1,
+          "rejected": 9
+        },
+        {
+          "case_id": "concurrent",
+          "attempts": 10,
+          "accepted": 1,
+          "rejected": 9
+        }
+      ],
+      "sequential_accepted": 1,
+      "sequential_rejected": 9,
+      "concurrent_accepted": 1,
+      "concurrent_rejected": 9
+    },
+    "level_2_postgresql_repository": {
+      "level": "postgresql_repository_concurrency",
+      "threads": 4,
+      "target_step": 100,
+      "accepted": 1,
+      "rejected": 3,
+      "persisted_last_used_time_step": 100
+    },
+    "level_3_http_integration": {
+      "level": "http_auth_integration",
+      "enrollment_otp_reuse_at_login_status": 401,
+      "first_valid_login_status": 200,
+      "consumed_challenge_reuse_status": 401,
+      "sequential_used_step_status": 401,
+      "concurrent_same_challenge_statuses": [
+        200,
+        401
+      ],
+      "concurrent_sessions_for_ch2": 1,
+      "audit_outage_status": 503,
+      "rollback_step_preserved": true,
+      "rollback_challenge_unconsumed": true
+    }
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "provenance": {
+    "run_id": "1e7e86e9d6f2449d93e749b750123706",
+    "commit": "4377f57a04821d817eb896f7d78ba11bf0e62a9a",
+    "source_scopes": [
+      "backend",
+      "data/test_vectors",
+      "scripts"
+    ],
+    "backend_dirty": false,
+    "source_dirty": false,
+    "working_tree_dirty": false,
+    "backend_patch_sha256": null,
+    "combined_source_sha256": null,
+    "staged_files": [],
+    "unstaged_files": [],
+    "untracked_source_files": [],
+    "measured_at_utc": "2026-12-12T06:29:41.670135+00:00",
+    "environment": {
+      "os": "Windows 10",
+      "python": "3.11.9",
+      "postgresql": "PostgreSQL 18.6 on x86_64-windows, compiled by msvc-19.44.35228, 64-bit"
+    }
+  },
+  "exp03": {
+    "level_1_simulation": {
+      "level": "in_memory_simulation",
+      "rows": [
+        {
+          "case_id": "sequential",
+          "attempts": 10,
+          "accepted": 1,
+          "rejected": 9
+        },
+        {
+          "case_id": "concurrent",
+          "attempts": 10,
+          "accepted": 1,
+          "rejected": 9
+        }
+      ],
+      "sequential_accepted": 1,
+      "sequential_rejected": 9,
+      "concurrent_accepted": 1,
+      "concurrent_rejected": 9
+    },
+    "level_2_postgresql_repository": {
+      "level": "postgresql_repository_concurrency",
+      "threads": 4,
+      "target_step": 100,
+      "accepted": 1,
+      "rejected": 3,
+      "persisted_last_used_time_step": 100
+    },
+    "level_3_http_integration": {
+      "level": "http_auth_integration",
+      "enrollment_otp_reuse_at_login_status": 401,
+      "first_valid_login_status": 200,
+      "consumed_challenge_reuse_status": 401,
+      "sequential_used_step_status": 401,
+      "concurrent_same_challenge_statuses": [
+        200,
+        401
+      ],
+      "concurrent_sessions_for_ch2": 1,
+      "audit_outage_status": 503,
+      "rollback_step_preserved": true,
+      "rollback_challenge_unconsumed": true
+    }
+  }
+}

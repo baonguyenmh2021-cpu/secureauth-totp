@@ -38,8 +38,6 @@ _RULES = {
         ("FAILED", r) for r in ("INVALID_CREDENTIALS", "UNAUTHENTICATED", "INVALID_OTP",
                                 "OTP_REPLAY", "TWO_FACTOR_NOT_ENABLED")},
 }
-EVENTS = frozenset(_RULES)
-REASONS = frozenset(reason for pairs in _RULES.values() for _, reason in pairs if reason is not None)
 _ALIASES = {
     "LOGIN_PASSWORD_FAILED": "PASSWORD_FAILED", "LOGIN_FAILED": "PASSWORD_FAILED",
     "CHALLENGE_CREATED": "OTP_CHALLENGE_ISSUED", "OTP_REQUIRED": "OTP_CHALLENGE_ISSUED",

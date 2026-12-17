@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { UserRoundPlus } from 'lucide-react'
 import { RegisterForm } from '../../components/auth/RegisterForm'
@@ -11,10 +11,13 @@ export default function RegisterPage() {
   const navigate = useNavigate()
   const { register } = useAuth()
   const [loading, setLoading] = useState(false)
+  const submittingRef = useRef(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
 
   async function handleSubmit(data: RegisterRequest) {
+    if (submittingRef.current) return
+    submittingRef.current = true
     setLoading(true)
     setError('')
     setSuccess(false)
@@ -24,6 +27,7 @@ export default function RegisterPage() {
     } catch (submitError) {
       setError(getApiErrorMessage(submitError, 'Không thể tạo tài khoản. Vui lòng thử lại.'))
     } finally {
+      submittingRef.current = false
       setLoading(false)
     }
   }

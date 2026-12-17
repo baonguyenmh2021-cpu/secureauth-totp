@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { Link, Navigate, useNavigate } from 'react-router-dom'
+import { useRef, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { LockKeyhole, ShieldCheck } from 'lucide-react'
 import { LoginForm } from '../../components/auth/LoginForm'
 import { AuthLayout } from '../../layouts/AuthLayout'
@@ -8,14 +8,20 @@ import { getApiErrorMessage } from '../../services/apiErrors'
 import type { LoginRequest } from '../../types/auth.types'
 
 export default function LoginPage() {
+  const location = useLocation()
   const navigate = useNavigate()
   const { login, status, authError } = useAuth()
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
+  const submittingRef = useRef(false)
+  const [error, setError] = useState(
+    () => (location.state as { message?: string } | null)?.message ?? '',
+  )
 
   if (status === 'authenticated') return <Navigate to="/dashboard" replace />
 
   async function handleSubmit(data: LoginRequest) {
+    if (submittingRef.current) return
+    submittingRef.current = true
     setLoading(true)
     setError('')
     try {
@@ -24,6 +30,7 @@ export default function LoginPage() {
     } catch (submitError) {
       setError(getApiErrorMessage(submitError, 'Đăng nhập không thành công. Vui lòng thử lại.'))
     } finally {
+      submittingRef.current = false
       setLoading(false)
     }
   }

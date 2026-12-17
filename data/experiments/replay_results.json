@@ -1,7 +1,7 @@
 {
   "source": "simulation",
-  "run_id": "1ffe8d1de89e4c29a56d27fae9d13734",
-  "commit": "fb2475ca2d5fb1be357eaba6c09fea769025558b",
+  "run_id": "1e7e86e9d6f2449d93e749b750123706",
+  "commit": "4377f57a04821d817eb896f7d78ba11bf0e62a9a",
   "config": {
     "profile": {
       "algorithm": "SHA1",
@@ -18,7 +18,7 @@
       "block_seconds": 60
     }
   },
-  "measured_at": "2026-12-06T06:38:32.397739Z",
+  "measured_at": "2026-12-12T06:29:41.670135Z",
   "component": "simulation",
   "dirty": false,
   "patch_sha256": null,

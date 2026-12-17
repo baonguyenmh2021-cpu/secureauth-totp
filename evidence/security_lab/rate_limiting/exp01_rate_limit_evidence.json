@@ -1,0 +1,54 @@
+{
+  "provenance": {
+    "run_id": "1e7e86e9d6f2449d93e749b750123706",
+    "commit": "4377f57a04821d817eb896f7d78ba11bf0e62a9a",
+    "source_scopes": [
+      "backend",
+      "data/test_vectors",
+      "scripts"
+    ],
+    "backend_dirty": false,
+    "source_dirty": false,
+    "working_tree_dirty": false,
+    "backend_patch_sha256": null,
+    "combined_source_sha256": null,
+    "staged_files": [],
+    "unstaged_files": [],
+    "untracked_source_files": [],
+    "measured_at_utc": "2026-12-12T06:29:41.670135+00:00",
+    "environment": {
+      "os": "Windows 10",
+      "python": "3.11.9",
+      "postgresql": "PostgreSQL 18.6 on x86_64-windows, compiled by msvc-19.44.35228, 64-bit"
+    }
+  },
+  "exp01": {
+    "isolated_simulation": {
+      "before": {
+        "total": 20,
+        "checked": 20,
+        "blocked": 0,
+        "accepted": 0
+      },
+      "after": {
+        "total": 20,
+        "checked": 5,
+        "blocked": 15,
+        "accepted": 0
+      },
+      "p95_ms": 0.0504
+    },
+    "http_postgresql_integration": {
+      "total_requests": 20,
+      "checked_before_block": 5,
+      "blocked_http_429": 15,
+      "block_rate_pct": 75.0,
+      "mean_ms": 357.289,
+      "p95_ms": 422.607,
+      "retry_after_header_s": 60,
+      "post_cooldown_recovery_status": 200,
+      "password_scope_independent_during_otp_block": true,
+      "ip_30_failure_threshold_429_verified": true
+    }
+  }
+}

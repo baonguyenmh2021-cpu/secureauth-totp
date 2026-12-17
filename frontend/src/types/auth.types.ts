@@ -25,8 +25,6 @@ export interface AuthenticatedUser {
   auth_level: 'PASSWORD' | 'TOTP'
 }
 
-export type AuthUser = AuthenticatedUser
-
 export interface AuthenticatedResponse {
   status: 'AUTHENTICATED'
   two_factor_required: false
@@ -55,5 +53,3 @@ export interface AuthError {
   request_id?: string
   retry_after?: number
 }
-
-export type ApiError = AuthError

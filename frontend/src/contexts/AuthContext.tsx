@@ -27,6 +27,13 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [authError, setAuthError] = useState<string | null>(null)
   const [challenge, setChallenge] = useState<OTPChallenge | null>(null)
   const operationRef = useRef(0)
+  const authQueueRef = useRef<Promise<void>>(Promise.resolve())
+
+  const enqueueAuth = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
+    const next = authQueueRef.current.then(task, task)
+    authQueueRef.current = next.then(() => undefined, () => undefined)
+    return next
+  }, [])
 
   const applySessionFailure = useCallback((error: unknown) => {
     setUser(null)
@@ -42,24 +49,31 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setStatus('error')
   }, [])
 
-  const refreshSession = useCallback(async () => {
+  const applySessionSuccess = useCallback((userData: AuthenticatedUser) => {
+    setUser(userData)
+    setChallenge(null)
+    setAuthError(null)
+    setStatus('authenticated')
+  }, [])
+
+  const refreshSession = useCallback(() => {
     const operation = ++operationRef.current
     setStatus('loading')
     setAuthError(null)
 
-    try {
-      const response = await authApi.getCurrentUser()
+    return enqueueAuth(async () => {
       if (operation !== operationRef.current) return
+      try {
+        const response = await authApi.getCurrentUser()
+        if (operation !== operationRef.current) return
 
-      setUser(response.data)
-      setChallenge(null)
-      setAuthError(null)
-      setStatus('authenticated')
-    } catch (error) {
-      if (operation !== operationRef.current) return
-      applySessionFailure(error)
-    }
-  }, [applySessionFailure])
+        applySessionSuccess(response.data)
+      } catch (error) {
+        if (operation !== operationRef.current) return
+        applySessionFailure(error)
+      }
+    })
+  }, [applySessionFailure, applySessionSuccess, enqueueAuth])
 
   useEffect(() => {
     let active = true
@@ -70,10 +84,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         const response = await authApi.getCurrentUser()
         if (!active || operation !== operationRef.current) return
 
-        setUser(response.data)
-        setChallenge(null)
-        setAuthError(null)
-        setStatus('authenticated')
+        applySessionSuccess(response.data)
       } catch (error) {
         if (!active || operation !== operationRef.current) return
         applySessionFailure(error)
@@ -86,34 +97,38 @@ export function AuthProvider({ children }: AuthProviderProps) {
       active = false
       if (operation === operationRef.current) operationRef.current += 1
     }
-  }, [applySessionFailure])
+  }, [applySessionFailure, applySessionSuccess])
 
-  const login = useCallback(async (data: LoginRequest) => {
+  const login = useCallback((data: LoginRequest) => {
     const operation = ++operationRef.current
     setAuthError(null)
 
-    const response = await authApi.login(data)
-    if (operation !== operationRef.current) {
-      throw new Error('Yêu cầu đăng nhập đã bị thay thế. Vui lòng thử lại.')
-    }
-    const result = response.data
+    return enqueueAuth(async () => {
+      if (operation !== operationRef.current) {
+        throw new Error('Yêu cầu đăng nhập đã bị thay thế. Vui lòng thử lại.')
+      }
 
-    if (result.status === 'OTP_REQUIRED') {
-      setUser(null)
-      setChallenge({
-        challengeId: result.challenge_id,
-        expiresIn: result.expires_in,
-        expiresAt: Date.now() + result.expires_in * 1000,
-      })
-      setStatus('otp_required')
-    } else {
-      setUser(result.user)
-      setChallenge(null)
-      setStatus('authenticated')
-    }
+      const response = await authApi.login(data)
+      if (operation !== operationRef.current) {
+        throw new Error('Yêu cầu đăng nhập đã bị thay thế. Vui lòng thử lại.')
+      }
+      const result = response.data
 
-    return result
-  }, [])
+      if (result.status === 'OTP_REQUIRED') {
+        setUser(null)
+        setChallenge({
+          challengeId: result.challenge_id,
+          expiresIn: result.expires_in,
+          expiresAt: Date.now() + result.expires_in * 1000,
+        })
+        setStatus('otp_required')
+      } else {
+        applySessionSuccess(result.user)
+      }
+
+      return result
+    })
+  }, [applySessionSuccess, enqueueAuth])
 
   const register = useCallback(async (data: RegisterRequest) => {
     const response = await authApi.register(data)
@@ -125,36 +140,40 @@ export function AuthProvider({ children }: AuthProviderProps) {
       throw new Error('Không tìm thấy yêu cầu xác thực OTP. Vui lòng đăng nhập lại.')
     }
 
+    const currentChallengeId = challenge.challengeId
     const operation = ++operationRef.current
 
-    try {
-      const response = await authApi.verifyOTP({
-        challenge_id: challenge.challengeId,
-        otp,
-      })
+    return enqueueAuth(async () => {
       if (operation !== operationRef.current) {
         throw new Error('Yêu cầu xác thực đã bị thay thế. Vui lòng đăng nhập lại.')
       }
 
-      setUser(response.data.user)
-      setChallenge(null)
-      setAuthError(null)
-      setStatus('authenticated')
-      return response.data.user
-    } catch (error) {
-      if (operation !== operationRef.current) throw error
-      const code = axios.isAxiosError(error)
-        ? (error.response?.data as { code?: string } | undefined)?.code
-        : undefined
+      try {
+        const response = await authApi.verifyOTP({
+          challenge_id: currentChallengeId,
+          otp,
+        })
+        if (operation !== operationRef.current) {
+          throw new Error('Yêu cầu xác thực đã bị thay thế. Vui lòng đăng nhập lại.')
+        }
 
-      if (axios.isAxiosError(error) && error.response?.status === 401 && code === 'INVALID_CHALLENGE') {
-        setUser(null)
-        setChallenge(null)
-        setStatus('unauthenticated')
+        applySessionSuccess(response.data.user)
+        return response.data.user
+      } catch (error) {
+        if (operation !== operationRef.current) throw error
+        const code = axios.isAxiosError(error)
+          ? (error.response?.data as { code?: string } | undefined)?.code
+          : undefined
+
+        if (axios.isAxiosError(error) && error.response?.status === 401 && code === 'INVALID_CHALLENGE') {
+          setUser(null)
+          setChallenge(null)
+          setStatus('unauthenticated')
+        }
+        throw error
       }
-      throw error
-    }
-  }, [challenge])
+    })
+  }, [applySessionSuccess, challenge, enqueueAuth])
 
   const clearChallenge = useCallback(() => {
     ++operationRef.current
@@ -164,14 +183,22 @@ export function AuthProvider({ children }: AuthProviderProps) {
     setStatus('unauthenticated')
   }, [])
 
-  const logout = useCallback(async () => {
-    ++operationRef.current
-    await authApi.logout()
-    setUser(null)
-    setChallenge(null)
-    setAuthError(null)
-    setStatus('unauthenticated')
-  }, [])
+  const logout = useCallback(() => {
+    const operation = ++operationRef.current
+    return enqueueAuth(async () => {
+      if (operation !== operationRef.current) return
+      try {
+        await authApi.logout()
+      } catch (error) {
+        if (!isUnauthorized(error)) throw error
+      }
+      if (operation !== operationRef.current) return
+      setUser(null)
+      setChallenge(null)
+      setAuthError(null)
+      setStatus('unauthenticated')
+    })
+  }, [enqueueAuth])
 
   const value = useMemo<AuthContextValue>(() => ({
     user,

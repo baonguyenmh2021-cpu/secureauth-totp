@@ -86,4 +86,59 @@ describe('TwoFactorSetupPage', () => {
       vi.useRealTimers()
     }
   })
+
+  it('clears QR data on navigation away and prevents duplicate setup submissions', async () => {
+    let resolveSetup!: (v: unknown) => void
+    mocks.setup.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSetup = resolve
+        }),
+    )
+
+    const value: AuthContextValue = {
+      user: { id: '1', username: 'student01', email: 'student01@example.com', role: 'user', two_factor_enabled: false, auth_level: 'PASSWORD' },
+      status: 'authenticated', authError: null, challenge: null,
+      login: vi.fn(), register: vi.fn(), verifyOTP: vi.fn(), clearChallenge: vi.fn(),
+      logout: vi.fn(), refreshSession: vi.fn().mockResolvedValue(undefined),
+    }
+
+    const view = render(
+      <AuthContext.Provider value={value}>
+        <MemoryRouter initialEntries={['/security/setup']}>
+          <Routes>
+            <Route path="/security/setup" element={<TwoFactorSetupPage />} />
+            <Route path="/security" element={<div>Security page</div>} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Tạo mã QR TOTP' })).toBeInTheDocument())
+    fireEvent.change(screen.getByLabelText('Xác nhận mật khẩu tài khoản'), { target: { value: 'demo-password' } })
+    const form = screen.getByRole('button', { name: 'Tạo mã QR TOTP' }).closest('form') as HTMLFormElement
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+
+    expect(mocks.setup).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('button', { name: 'Đang tạo thiết lập...' })).toBeDisabled()
+
+    await act(async () => {
+      resolveSetup({
+        data: {
+          status: 'PENDING',
+          qr_code: 'data:image/png;base64,synthetic-qr',
+          algorithm: 'SHA1',
+          digits: 6,
+          period: 30,
+          expires_in: 300,
+        },
+      })
+    })
+    expect(await screen.findByAltText('Mã QR thiết lập xác thực TOTP')).toBeInTheDocument()
+
+    view.unmount()
+    expect(localStorage.length).toBe(0)
+    expect(sessionStorage.length).toBe(0)
+  })
 })

@@ -1,0 +1,237 @@
+{
+  "provenance": {
+    "run_id": "1e7e86e9d6f2449d93e749b750123706",
+    "commit": "4377f57a04821d817eb896f7d78ba11bf0e62a9a",
+    "source_scopes": [
+      "backend",
+      "data/test_vectors",
+      "scripts"
+    ],
+    "backend_dirty": false,
+    "source_dirty": false,
+    "working_tree_dirty": false,
+    "backend_patch_sha256": null,
+    "combined_source_sha256": null,
+    "staged_files": [],
+    "unstaged_files": [],
+    "untracked_source_files": [],
+    "measured_at_utc": "2026-12-12T06:29:41.670135+00:00",
+    "environment": {
+      "os": "Windows 10",
+      "python": "3.11.9",
+      "postgresql": "PostgreSQL 18.6 on x86_64-windows, compiled by msvc-19.44.35228, 64-bit"
+    }
+  },
+  "rfc4226_count": 10,
+  "rfc4226_passed": 10,
+  "rfc4226_rows": [
+    {
+      "counter": 0,
+      "expected": "755224",
+      "actual": "755224",
+      "passed": true
+    },
+    {
+      "counter": 1,
+      "expected": "287082",
+      "actual": "287082",
+      "passed": true
+    },
+    {
+      "counter": 2,
+      "expected": "359152",
+      "actual": "359152",
+      "passed": true
+    },
+    {
+      "counter": 3,
+      "expected": "969429",
+      "actual": "969429",
+      "passed": true
+    },
+    {
+      "counter": 4,
+      "expected": "338314",
+      "actual": "338314",
+      "passed": true
+    },
+    {
+      "counter": 5,
+      "expected": "254676",
+      "actual": "254676",
+      "passed": true
+    },
+    {
+      "counter": 6,
+      "expected": "287922",
+      "actual": "287922",
+      "passed": true
+    },
+    {
+      "counter": 7,
+      "expected": "162583",
+      "actual": "162583",
+      "passed": true
+    },
+    {
+      "counter": 8,
+      "expected": "399871",
+      "actual": "399871",
+      "passed": true
+    },
+    {
+      "counter": 9,
+      "expected": "520489",
+      "actual": "520489",
+      "passed": true
+    }
+  ],
+  "rfc6238_count": 18,
+  "rfc6238_passed": 18,
+  "rfc6238_rows": [
+    {
+      "timestamp": 59,
+      "step": 1,
+      "algorithm": "sha1",
+      "expected": "94287082",
+      "actual": "94287082",
+      "passed": true
+    },
+    {
+      "timestamp": 59,
+      "step": 1,
+      "algorithm": "sha256",
+      "expected": "46119246",
+      "actual": "46119246",
+      "passed": true
+    },
+    {
+      "timestamp": 59,
+      "step": 1,
+      "algorithm": "sha512",
+      "expected": "90693936",
+      "actual": "90693936",
+      "passed": true
+    },
+    {
+      "timestamp": 1111111109,
+      "step": 37037036,
+      "algorithm": "sha1",
+      "expected": "07081804",
+      "actual": "07081804",
+      "passed": true
+    },
+    {
+      "timestamp": 1111111109,
+      "step": 37037036,
+      "algorithm": "sha256",
+      "expected": "68084774",
+      "actual": "68084774",
+      "passed": true
+    },
+    {
+      "timestamp": 1111111109,
+      "step": 37037036,
+      "algorithm": "sha512",
+      "expected": "25091201",
+      "actual": "25091201",
+      "passed": true
+    },
+    {
+      "timestamp": 1111111111,
+      "step": 37037037,
+      "algorithm": "sha1",
+      "expected": "14050471",
+      "actual": "14050471",
+      "passed": true
+    },
+    {
+      "timestamp": 1111111111,
+      "step": 37037037,
+      "algorithm": "sha256",
+      "expected": "67062674",
+      "actual": "67062674",
+      "passed": true
+    },
+    {
+      "timestamp": 1111111111,
+      "step": 37037037,
+      "algorithm": "sha512",
+      "expected": "99943326",
+      "actual": "99943326",
+      "passed": true
+    },
+    {
+      "timestamp": 1234567890,
+      "step": 41152263,
+      "algorithm": "sha1",
+      "expected": "89005924",
+      "actual": "89005924",
+      "passed": true
+    },
+    {
+      "timestamp": 1234567890,
+      "step": 41152263,
+      "algorithm": "sha256",
+      "expected": "91819424",
+      "actual": "91819424",
+      "passed": true
+    },
+    {
+      "timestamp": 1234567890,
+      "step": 41152263,
+      "algorithm": "sha512",
+      "expected": "93441116",
+      "actual": "93441116",
+      "passed": true
+    },
+    {
+      "timestamp": 2000000000,
+      "step": 66666666,
+      "algorithm": "sha1",
+      "expected": "69279037",
+      "actual": "69279037",
+      "passed": true
+    },
+    {
+      "timestamp": 2000000000,
+      "step": 66666666,
+      "algorithm": "sha256",
+      "expected": "90698825",
+      "actual": "90698825",
+      "passed": true
+    },
+    {
+      "timestamp": 2000000000,
+      "step": 66666666,
+      "algorithm": "sha512",
+      "expected": "38618901",
+      "actual": "38618901",
+      "passed": true
+    },
+    {
+      "timestamp": 20000000000,
+      "step": 666666666,
+      "algorithm": "sha1",
+      "expected": "65353130",
+      "actual": "65353130",
+      "passed": true
+    },
+    {
+      "timestamp": 20000000000,
+      "step": 666666666,
+      "algorithm": "sha256",
+      "expected": "77737706",
+      "actual": "77737706",
+      "passed": true
+    },
+    {
+      "timestamp": 20000000000,
+      "step": 666666666,
+      "algorithm": "sha512",
+      "expected": "47863826",
+      "actual": "47863826",
+      "passed": true
+    }
+  ]
+}

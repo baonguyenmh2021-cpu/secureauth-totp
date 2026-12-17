@@ -15,7 +15,7 @@ from app.core.config import Settings, settings
 from app.database.session import get_db
 from app.modules.two_factor import router as routes
 from app.modules.two_factor.schemas import LifecycleResponse, SetupResponse, StatusResponse
-from app.modules.two_factor.service import LifecycleFailure, LifecycleSucceeded, SetupFailure, SetupSucceeded
+from app.modules.two_factor.service import LifecycleFailure, LifecycleSucceeded, SetupSucceeded
 
 ORIGIN = "http://localhost:5173"
 HEADERS = {"Origin": ORIGIN, "X-CSRF-Guard": "1"}

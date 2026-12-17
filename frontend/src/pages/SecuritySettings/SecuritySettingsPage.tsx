@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { KeyRound, ShieldCheck } from 'lucide-react'
 import { PasswordInput } from '../../components/auth/PasswordInput'
@@ -23,6 +23,7 @@ export default function SecuritySettingsPage() {
   const [showDisableForm, setShowDisableForm] = useState(false)
   const [password, setPassword] = useState('')
   const [otp, setOtp] = useState('')
+  const actionSubmittingRef = useRef(false)
 
   const [refreshVersion, setRefreshVersion] = useState(0)
 
@@ -55,12 +56,14 @@ export default function SecuritySettingsPage() {
 
   async function handleDisable(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (actionSubmittingRef.current) return
     setError('')
     if (!/^[0-9]{6}$/.test(otp)) {
       setError('Mã OTP phải gồm đúng 6 chữ số.')
       return
     }
 
+    actionSubmittingRef.current = true
     setLoading(true)
     try {
       await totpApi.disable(password, otp)
@@ -74,6 +77,7 @@ export default function SecuritySettingsPage() {
     } catch (disableError) {
       setError(getApiErrorMessage(disableError, 'Không thể tắt TOTP. Vui lòng kiểm tra mật khẩu và mã OTP.'))
     } finally {
+      actionSubmittingRef.current = false
       setLoading(false)
     }
   }

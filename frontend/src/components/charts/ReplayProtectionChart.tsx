@@ -16,14 +16,13 @@ interface ReplayProtectionChartProps {
 
 export function ReplayProtectionChart({ result }: ReplayProtectionChartProps) {
   const labels = { sequential: 'Tuần tự', concurrent: 'Đồng thời' }
-  const grouped = new Map<string, { scenario: string; accepted: number; rejected: number; attempts: number }>()
+  const grouped = new Map<string, { scenario: string; accepted: number; rejected: number }>()
   for (const row of result.rows) {
     const current = grouped.get(row.case_id) ?? {
-      scenario: labels[row.case_id], accepted: 0, rejected: 0, attempts: 0,
+      scenario: labels[row.case_id], accepted: 0, rejected: 0,
     }
     current.accepted += row.accepted
     current.rejected += row.rejected
-    current.attempts += row.attempts
     grouped.set(row.case_id, current)
   }
   const data = [...grouped.values()]

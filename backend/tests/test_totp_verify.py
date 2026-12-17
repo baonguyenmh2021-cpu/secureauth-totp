@@ -181,3 +181,26 @@ def test_totp_match_result_invariants():
 def test_totp_match_result_invalid_status(status):
     with pytest.raises(ValueError, match="Invalid TOTP match status"):
         TOTPMatchResult(status=status, matched_step=None)
+
+
+@pytest.mark.parametrize("algorithm", ["sha1", "SHA1", "SHA256"])
+def test_totp_step_and_verify_accept_algorithm_casing_consistently(algorithm):
+    expected_step = 0 if algorithm.lower() == "sha1" else 0
+    secret = KEY if algorithm.lower() == "sha1" else b"12345678901234567890123456789012"
+    code = "755224" if algorithm.lower() == "sha1" else "46119246"
+    digits = 6 if algorithm.lower() == "sha1" else 8
+    ts = 0 if algorithm.lower() == "sha1" else 59
+    step_expected = 0 if algorithm.lower() == "sha1" else 1
+    result = match_totp(secret, code, ts, digits=digits, window=1, algorithm=algorithm)
+    step = match_totp_step(secret, code, ts, digits=digits, window=1, algorithm=algorithm)
+    verified = verify_totp(secret, code, ts, digits=digits, window=1, algorithm=algorithm)
+    assert result == TOTPMatchResult(status=TOTPMatchStatus.MATCHED, matched_step=step_expected)
+    assert step == step_expected
+    assert verified is True
+
+
+@pytest.mark.parametrize("bad_algorithm", ["md5", "MD5", "sha3_256"])
+def test_totp_step_and_verify_reject_unsupported_algorithm_consistently(bad_algorithm):
+    for fn in (match_totp, match_totp_step, verify_totp):
+        with pytest.raises(ValueError):
+            fn(KEY, "755224", 0, algorithm=bad_algorithm)

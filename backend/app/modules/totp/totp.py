@@ -121,10 +121,11 @@ def match_totp_step(secret: bytes, otp: str, timestamp: int | float | None = Non
     """Return the unique matching step, or None for malformed/missing/ambiguous match.
 
     Compatibility wrapper around `match_totp()`. Callers must test `is not None`
-    because step zero is valid. Callers that need to distinguish `AMBIGUOUS` from
-    `NO_MATCH` (per DEC-AUTH-73 / DR-05) should call `match_totp()`.
+    because step zero is valid. Accepts both lowercase (`sha1`) and uppercase
+    (`SHA1`) algorithm names consistently with `match_totp()`. Callers that
+    need to distinguish `AMBIGUOUS` from `NO_MATCH` (per DEC-AUTH-73 / DR-05)
+    should call `match_totp()`.
     """
-    _validate_profile(secret, digits, algorithm)
     result = match_totp(
         secret,
         otp,
