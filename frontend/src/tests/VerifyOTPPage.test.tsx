@@ -149,7 +149,7 @@ describe('VerifyOTPPage', () => {
     }
   })
 
-  it('locks input and button on 429, explains both clocks, counts down live, and unlocks with focus at 0', async () => {
+  it('locks input and button on 429, shows both clocks, counts down live, and unlocks with focus at 0', async () => {
     vi.useFakeTimers()
     try {
       let resolveOtp!: () => void
@@ -191,7 +191,9 @@ describe('VerifyOTPPage', () => {
       expect(screen.getByText(/Yêu cầu xác thực còn hiệu lực trong/)).toHaveTextContent(
         'Yêu cầu xác thực còn hiệu lực trong 120 giây',
       )
-      expect(screen.getByText(/thời hạn của yêu cầu đăng nhập/i)).toBeInTheDocument()
+      expect(
+        screen.queryByText('Đồng hồ này cho biết thời hạn của yêu cầu đăng nhập hiện tại trước khi hết hiệu lực.'),
+      ).not.toBeInTheDocument()
 
       fireEvent.change(otpInput, { target: { value: '123456' } })
       const form = submitButton.closest('form') as HTMLFormElement
@@ -207,7 +209,9 @@ describe('VerifyOTPPage', () => {
       expect(otpInput).toBeDisabled()
       expect(submitButton).toBeDisabled()
       expect(screen.getByText(/Bạn có thể nhập lại sau/)).toHaveTextContent('Bạn có thể nhập lại sau 5 giây.')
-      expect(screen.getByText(/thời gian khóa còn lại/i)).toBeInTheDocument()
+      expect(
+        screen.queryByText('Dòng này cho biết thời gian khóa còn lại trước khi bạn được phép nhập lại mã OTP.'),
+      ).not.toBeInTheDocument()
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(2_000)

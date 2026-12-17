@@ -171,9 +171,6 @@ export default function VerifyOTPPage() {
               <p>
                 Bạn có thể nhập lại sau <strong>{lockRemaining} giây</strong>.
               </p>
-              <small className="countdown-help">
-                Dòng này cho biết thời gian khóa còn lại trước khi bạn được phép nhập lại mã OTP.
-              </small>
             </div>
           )}
         </div>
@@ -184,14 +181,9 @@ export default function VerifyOTPPage() {
             <p>Thời hạn của yêu cầu đăng nhập hiện tại đã kết thúc. Hãy quay lại đăng nhập để nhận yêu cầu mới.</p>
           </div>
         ) : (
-          <div className="countdown-note">
-            <span>
-              Yêu cầu xác thực còn hiệu lực trong <strong>{challengeRemaining} giây</strong>
-            </span>
-            <small className="countdown-help">
-              Đồng hồ này cho biết thời hạn của yêu cầu đăng nhập hiện tại trước khi hết hiệu lực.
-            </small>
-          </div>
+          <p className="countdown-note">
+            Yêu cầu xác thực còn hiệu lực trong <strong>{challengeRemaining} giây</strong>
+          </p>
         )}
 
         {error && <ErrorMessage message={error} />}
