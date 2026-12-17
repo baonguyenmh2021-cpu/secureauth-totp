@@ -1,12 +1,23 @@
 import axios from 'axios'
 import type { AuthError } from '../types/auth.types'
 
-function parseRetryAfter(error: { response?: { headers?: Record<string, unknown>; data?: unknown } }): number | null {
-  const payload = error.response?.data as Partial<AuthError> | undefined
+function readHeader(headers: unknown, name: string): unknown {
+  if (!headers || typeof headers !== 'object') return undefined
+  const maybeGet = (headers as { get?: (key: string) => unknown }).get
+  if (typeof maybeGet === 'function') {
+    const value = maybeGet.call(headers, name)
+    if (value !== undefined && value !== null) return value
+  }
+  const map = headers as Record<string, unknown>
+  return map[name.toLowerCase()] ?? map[name]
+}
+
+function parseRetryAfter(response: { headers?: unknown; data?: unknown }): number | null {
+  const payload = response.data as Partial<AuthError> | undefined
   if (typeof payload?.retry_after === 'number' && Number.isFinite(payload.retry_after) && payload.retry_after > 0) {
     return Math.ceil(payload.retry_after)
   }
-  const rawHeader = error.response?.headers?.['retry-after'] ?? error.response?.headers?.['Retry-After']
+  const rawHeader = readHeader(response.headers, 'Retry-After')
   if (typeof rawHeader === 'string' && /^\d+$/.test(rawHeader.trim())) {
     const parsed = Number(rawHeader.trim())
     return parsed > 0 ? parsed : null
@@ -17,6 +28,17 @@ function parseRetryAfter(error: { response?: { headers?: Record<string, unknown>
   return null
 }
 
+export function isRateLimitedError(error: unknown): boolean {
+  if (!axios.isAxiosError(error)) return false
+  const payload = error.response?.data as Partial<AuthError> | undefined
+  return error.response?.status === 429 || payload?.code === 'RATE_LIMITED'
+}
+
+export function getRetryAfterSeconds(error: unknown): number | null {
+  if (!axios.isAxiosError(error) || !error.response) return null
+  return parseRetryAfter(error.response)
+}
+
 export function getApiErrorMessage(
   error: unknown,
   fallback = 'Đã xảy ra lỗi. Vui lòng thử lại.',
@@ -24,7 +46,7 @@ export function getApiErrorMessage(
   if (!axios.isAxiosError(error)) return fallback
 
   const payload = error.response?.data as Partial<AuthError> | undefined
-  const retryAfter = parseRetryAfter(error)
+  const retryAfter = error.response ? parseRetryAfter(error.response) : null
 
   if (payload && typeof payload.message === 'string' && payload.message.trim()) {
     if ((payload.code === 'RATE_LIMITED' || error.response?.status === 429) && retryAfter !== null) {

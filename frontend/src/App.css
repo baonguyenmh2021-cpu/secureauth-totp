@@ -72,12 +72,19 @@ a { color: inherit; }
 .input-action { display: grid; place-items: center; padding: 5px; border: 0; border-radius: 6px; color: #64748b; background: transparent; cursor: pointer; }
 .input-action:hover { color: var(--brand); background: #eff6ff; }
 .input-action:disabled { cursor: not-allowed; opacity: .5; }
-.form-control { width: 100%; min-height: 48px; padding: 11px 13px; border: 1px solid #dce4ef; border-radius: 10px; outline: 0; color: var(--ink); background: #fff; font-size: 13px; }
+.form-control { width: 100%; min-height: 48px; padding: 11px 13px; border: 1px solid #dce4ef; border-radius: 10px; outline: 0; color: var(--ink); background: #fff; font-size: 13px; transition: background .16s, border-color .16s, color .16s; }
 .form-control:focus { border-color: #60a5fa; box-shadow: 0 0 0 3px rgba(59, 130, 246, .11); }
+.form-control:disabled { cursor: not-allowed; color: #94a3b8; border-color: #e2e8f0; background: #f1f5f9; }
 .otp-control { text-align: center; font-size: 22px; font-weight: 750; letter-spacing: 9px; font-variant-numeric: tabular-nums; }
+.otp-field-group { display: grid; gap: 10px; }
+.otp-lock-notice { display: grid; gap: 4px; padding: 11px 13px; border: 1px solid #fecaca; border-radius: 9px; color: #991b1b; background: #fef2f2; font-size: 12px; line-height: 1.5; }
+.otp-lock-notice p { margin: 0; }
+.otp-lock-notice strong { font-variant-numeric: tabular-nums; }
 .field-hint { color: #94a3b8; font-size: 10px; line-height: 1.5; }
-.countdown-note { margin: -4px 0 0; color: #64748b; text-align: center; font-size: 12px; }
+.countdown-note { display: grid; gap: 3px; margin: -4px 0 0; color: #64748b; text-align: center; font-size: 12px; line-height: 1.5; }
 .countdown-note strong { color: var(--brand-dark); font-variant-numeric: tabular-nums; }
+.countdown-help { display: block; color: #64748b; font-size: 11px; line-height: 1.45; }
+.otp-lock-notice .countdown-help { color: #b91c1c; }
 
 /* Buttons and feedback */
 .btn { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 15px; border: 1px solid transparent; border-radius: 9px; font-size: 12px; font-weight: 700; text-decoration: none; cursor: pointer; transition: background .16s, border-color .16s, transform .16s, box-shadow .16s; }

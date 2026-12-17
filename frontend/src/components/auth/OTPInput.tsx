@@ -1,3 +1,5 @@
+import type { Ref } from 'react'
+
 interface OTPInputProps {
   id: string
   label: string
@@ -5,13 +7,27 @@ interface OTPInputProps {
   onChange: (value: string) => void
   disabled?: boolean
   hint?: string
+  inputRef?: Ref<HTMLInputElement>
+  describedBy?: string
 }
 
-export function OTPInput({ id, label, value, onChange, disabled = false, hint }: OTPInputProps) {
+export function OTPInput({
+  id,
+  label,
+  value,
+  onChange,
+  disabled = false,
+  hint,
+  inputRef,
+  describedBy,
+}: OTPInputProps) {
+  const ariaDescribedBy = [hint ? `${id}-hint` : '', describedBy ?? ''].filter(Boolean).join(' ') || undefined
+
   return (
     <div className="form-field">
       <label htmlFor={id}>{label}</label>
       <input
+        ref={inputRef}
         className="form-control otp-control"
         id={id}
         type="text"
@@ -24,7 +40,7 @@ export function OTPInput({ id, label, value, onChange, disabled = false, hint }:
         placeholder="000000"
         required
         disabled={disabled}
-        aria-describedby={hint ? `${id}-hint` : undefined}
+        aria-describedby={ariaDescribedBy}
       />
       {hint && <small className="field-hint" id={`${id}-hint`}>{hint}</small>}
     </div>
